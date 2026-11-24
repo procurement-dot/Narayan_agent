@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import { SpaceId } from './navigation.types';
+import {
+  SpaceId,
+  ACTIVE_APP_MODE,
+  STANDALONE_HEALTH_MODE,
+  STANDALONE_NOTES_MODE,
+} from './navigation.types';
+
+export { ACTIVE_APP_MODE, STANDALONE_HEALTH_MODE, STANDALONE_NOTES_MODE };
 
 interface NavigationState {
   currentSpace: SpaceId;
@@ -16,7 +23,7 @@ interface NavigationState {
 }
 
 export const useNavigationStore = create<NavigationState>((set, get) => ({
-  currentSpace: 'today',
+  currentSpace: ACTIVE_APP_MODE === 'notes' ? 'notes' : ACTIVE_APP_MODE === 'health' ? 'health' : 'today',
   previousSpace: null,
   isDockOpen: false,
   isChatOpen: false,

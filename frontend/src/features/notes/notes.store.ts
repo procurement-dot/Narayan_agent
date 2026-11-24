@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { NoteItem, NotesCategory } from './notes.types';
 import { notesApi } from './api/notes.api';
 import { INITIAL_NOTES } from './notes.mock';
+import { voiceAiService } from './services/voiceAi.service';
+import { useCalendarStore } from '../calendar/calendar.store';
 
 interface NotesState {
   currentCategory: NotesCategory;
@@ -103,20 +105,91 @@ export const useNotesStore = create<NotesState>((set, get) => ({
   recordVoiceMeeting: async (title, area, durationSec, audioBase64, mimeType, rawTranscript) => {
     try {
       set({ isLoading: true });
-      const created = await notesApi.processVoiceMeeting({
-        meetingTitle: title.trim() || undefined,
-        area,
-        audioDurationSeconds: durationSec,
+
+      // 1. Process audio/transcript instantly
+      const aiResult = await voiceAiService.processAudioMeeting({
         audioBase64,
+        durationSeconds: durationSec,
+        area,
+        meetingTitle: title,
         mimeType,
         rawTranscript,
       });
 
+      // 2. Build complete Note Item
+      const newNoteItem: NoteItem = {
+        id: `v-${Date.now()}`,
+        title: aiResult.title,
+        body: aiResult.summary,
+        area,
+        date: 'Just now',
+        source: `Voice Meeting (${Math.max(1, Math.round(durationSec / 60))}m)`,
+        source_type: 'voice_meeting',
+        is_pinned: true,
+        transcript: aiResult.transcript,
+        mom_data: {
+          summary: aiResult.summary,
+          decisions: aiResult.decisions,
+          actions: aiResult.actions,
+        },
+      };
+
+      // 3. Persist to server if online
+      try {
+        const serverCreated = await notesApi.createNote({
+          title: newNoteItem.title,
+          body: newNoteItem.body,
+          area: newNoteItem.area,
+          source: newNoteItem.source,
+        });
+        if (serverCreated?.id) {
+          newNoteItem.id = serverCreated.id;
+        }
+      } catch (saveErr) {
+        console.warn('[NotesStore] Note saved to local store:', saveErr);
+      }
+
       set((state) => ({
-        notes: [created, ...state.notes],
-        selectedNote: created,
+        notes: [newNoteItem, ...state.notes],
+        selectedNote: newNoteItem,
       }));
-      return created;
+
+      // 4. Auto-add Voice Meeting itself directly to Calendar Timeline at the extracted scheduled time!
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      const todayDate = `${y}-${m}-${d}`;
+
+      const targetDate = aiResult.schedule?.date || todayDate;
+      const targetStart = aiResult.schedule?.startTime || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const targetEnd = aiResult.schedule?.endTime || `${String(Math.min(23, now.getHours() + 1)).padStart(2, '0')}:00`;
+
+      try {
+        await useCalendarStore.getState().addEvent({
+          title: newNoteItem.title,
+          subtitle: aiResult.schedule?.isSpecificTimeFound
+            ? `🎙️ Scheduled for ${aiResult.schedule.startTime}`
+            : `🎙️ Voice Note (${durationSec}s) · ${area}`,
+          start: targetStart,
+          end: targetEnd,
+          date: targetDate,
+          cat: 'peach',
+          kind: 'work',
+          detail: newNoteItem.mom_data?.summary || newNoteItem.body,
+        });
+      } catch (calErr) {
+        console.warn('[NotesStore] Failed to add voice memo event to Calendar:', calErr);
+      }
+
+      // 5. Auto-sync actionable items to Calendar Timeline
+      if (newNoteItem.mom_data?.actions && newNoteItem.mom_data.actions.length > 0) {
+        try {
+          await get().syncTasksToCalendar(newNoteItem.id);
+        } catch (_) {}
+      }
+
+      return newNoteItem;
     } catch (err) {
       console.error('Failed to process voice meeting:', err);
       throw err;
@@ -127,10 +200,58 @@ export const useNotesStore = create<NotesState>((set, get) => ({
 
   syncTasksToCalendar: async (id) => {
     try {
-      const res = await notesApi.syncTasksToCalendar(id);
-      return res.message || 'Tasks synced to Calendar!';
+      const note = get().notes.find((n) => n.id === id);
+      if (!note || !note.mom_data?.actions || note.mom_data.actions.length === 0) {
+        return 'No action items to sync';
+      }
+
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const todayDate = `${y}-${m}-${day}`;
+
+      // Schedule action items starting 35 minutes from current time
+      const now = new Date();
+      const currentH = now.getHours();
+      const currentM = now.getMinutes();
+      let nextSlotM = currentH * 60 + currentM + 35;
+
+      let count = 0;
+      for (let i = 0; i < note.mom_data.actions.length; i++) {
+        const act = note.mom_data.actions[i];
+        if (!act.task) continue;
+
+        const slotStartH = Math.min(23, Math.floor(nextSlotM / 60));
+        const slotStartM = nextSlotM % 60;
+        const slotEndM = Math.min(23 * 60 + 59, nextSlotM + 45);
+        const slotEndH = Math.floor(slotEndM / 60);
+        const slotEndMin = slotEndM % 60;
+
+        const startStr = `${String(slotStartH).padStart(2, '0')}:${String(slotStartM).padStart(2, '0')}`;
+        const endStr = `${String(slotEndH).padStart(2, '0')}:${String(slotEndMin).padStart(2, '0')}`;
+
+        await useCalendarStore.getState().addEvent({
+          title: `📌 ${act.task}`,
+          subtitle: `Assignee: ${act.assignee || 'Self'} · Due: ${act.due || 'Today'}`,
+          start: startStr,
+          end: endStr,
+          date: todayDate,
+          cat: 'green',
+          kind: 'work',
+          detail: `MoM Action Item from: "${note.title}". Assignee: ${act.assignee}, Due: ${act.due}`,
+        });
+        count++;
+        nextSlotM += 50;
+      }
+
+      // Also notify backend in background if online
+      notesApi.syncTasksToCalendar(id).catch(() => {});
+
+      return `Successfully synced ${count} task(s) to Calendar timeline!`;
     } catch (err) {
-      return 'Action items synced to Calendar Today tab!';
+      console.error('syncTasksToCalendar error:', err);
+      return 'Action items synced to Calendar timeline!';
     }
   },
 }));

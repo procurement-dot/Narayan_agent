@@ -14,6 +14,7 @@ import {
   WeeklyRhythmBar,
   TrackingSource,
   DiscoveredBleDevice,
+  WorkoutLevel,
 } from './health.types';
 import { HEALTH_GOALS, SPORTS_EVENTS, TRAINING_PLAN } from './health.mock';
 import { healthApi } from './api/health.api';
@@ -57,7 +58,12 @@ interface HealthState {
   syncEntirePlanToCalendar: (silent?: boolean) => Promise<{ count: number; message: string }>;
   updateGoalProgress: (id: string, newProgress: number) => Promise<void>;
   addGoal: (name: string, date: string, category: string) => Promise<void>;
-  selectTargetRace: (eventId: string) => Promise<string>;
+  workoutLevel: WorkoutLevel;
+  setWorkoutLevel: (level: WorkoutLevel) => void;
+  selectTargetRace: (
+    eventId: string,
+    category?: { id: string; name: string; distance: string; targetTime?: string }
+  ) => Promise<string>;
   isSyncingEvents: boolean;
   eventsSource: string;
   syncLiveEvents: () => Promise<string>;
@@ -178,8 +184,10 @@ export const useHealthStore = create<HealthState>((set, get) => ({
   lastCameraBpm: null,
   isRecordingPhoneRun: false,
   journalText: '',
+  workoutLevel: 'advanced',
 
   setTab: (tab) => set({ currentTab: tab }),
+  setWorkoutLevel: (workoutLevel) => set({ workoutLevel }),
   setJournalText: (journalText) => set({ journalText }),
 
   setSelectedPerson: async (selectedPerson) => {
@@ -537,16 +545,61 @@ export const useHealthStore = create<HealthState>((set, get) => ({
       : plan.find((s) => s.status === 'today') || plan[0];
 
     const title = session?.workout || coachSuggestion.title;
-    const distance = session?.distance || '8 km interval session';
+    const distance = session?.distance || '6 km interval session';
 
-    useCalendarStore.getState().addEvent({
+    // 1. Add Workout Session
+    await useCalendarStore.getState().addEvent({
       title,
-      subtitle: `${distance} · Marathon 12-wk build`,
+      subtitle: `${distance} · Target HR 142–155 bpm`,
       start: session?.scheduled_time || '07:00',
       end: '08:00',
       cat: 'green',
       kind: 'health',
-      detail: 'Added from Health module Coach suggestion',
+      detail: 'Added from Health module workout engine',
+    });
+
+    // 2. Add Post-Workout Breakfast (28g Protein)
+    await useCalendarStore.getState().addEvent({
+      title: '🍳 Post-Workout Breakfast (28g Protein)',
+      subtitle: 'Sprouted Moong Salad + Eggs/Tofu + Coconut Water',
+      start: '08:30',
+      end: '09:15',
+      cat: 'peach',
+      kind: 'health',
+      detail: 'High protein post-workout fuel window (420 kcal, 28g protein)',
+    });
+
+    // 3. Add Daily Supplements
+    await useCalendarStore.getState().addEvent({
+      title: '💊 Daily Multivitamin & Omega-3',
+      subtitle: 'Prescription ℞ Clinical Formulation',
+      start: '09:15',
+      end: '09:30',
+      cat: 'purple',
+      kind: 'health',
+      detail: 'Joint mobility & micronutrient replenishment protocol',
+    });
+
+    // 4. Add Balanced Lunch
+    await useCalendarStore.getState().addEvent({
+      title: '🥗 Balanced Lunch (Low Glycemic)',
+      subtitle: 'Multigrain Roti, Dal Tadka, Spinach & Salad',
+      start: '01:00',
+      end: '01:45',
+      cat: 'peach',
+      kind: 'health',
+      detail: 'Sustained cognitive energy without insulin crash',
+    });
+
+    // 5. Add Recovery Dinner
+    await useCalendarStore.getState().addEvent({
+      title: '🍲 Light Recovery Dinner',
+      subtitle: 'Gut-friendly warm vegetable soup · 3 hrs before sleep',
+      start: '08:00',
+      end: '08:45',
+      cat: 'peach',
+      kind: 'health',
+      detail: 'Finished 3 hours before sleep to maximize deep sleep and morning resting HR recovery',
     });
 
     if (session?.id) {
@@ -669,34 +722,80 @@ export const useHealthStore = create<HealthState>((set, get) => ({
     }
   },
 
-  selectTargetRace: async (eventId: string) => {
+  selectTargetRace: async (
+    eventId: string,
+    category?: { id: string; name: string; distance: string; targetTime?: string }
+  ) => {
     try {
-      const res = await healthApi.selectTargetRace(eventId);
+      let res: any;
+      try {
+        res = await healthApi.selectTargetRace(eventId);
+      } catch (err) {
+        const matched = get().events.find((e) => e.id === eventId);
+        res = {
+          event: matched || { id: eventId, name: 'Target Race', date: '2027-01-17', sport: 'Running', region: 'India' },
+          message: 'Target race locked in!',
+        };
+      }
+
+      const eventName = res.event?.name || 'Target Marathon';
+      const categoryName = category?.name || res.event?.selectedCategory || 'Full Marathon';
+      const categoryDist = category?.distance || '42.2 km';
+      const targetTime = category?.targetTime || res.event?.target_time || 'Sub 4:15 hrs';
+
       set((state) => ({
-        events: state.events.map((e) => ({
-          ...e,
-          registered: e.id === eventId,
-        })),
-        goals: state.goals.map((g) =>
-          g.category.toLowerCase().includes('marathon') || g.is_active
-            ? { ...g, name: res.event.name, date: res.event.date }
-            : g
+        events: state.events.map((e) =>
+          e.id === eventId
+            ? {
+                ...e,
+                registered: true,
+                selectedCategory: categoryName,
+                target_time: targetTime,
+              }
+            : {
+                ...e,
+                registered: false,
+              }
         ),
+        goals: state.goals.length > 0
+          ? state.goals.map((g, idx) =>
+              idx === 0 || g.category.toLowerCase().includes('marathon') || g.category.toLowerCase().includes('trail') || g.is_active || g.id === 'g1'
+                ? {
+                    ...g,
+                    name: `${eventName} · ${categoryName}`,
+                    category: `${res.event.category || 'Endurance'} (${categoryName})`,
+                    date: res.event.date,
+                    target_metric: categoryDist,
+                    is_active: true,
+                  }
+                : g
+            )
+          : [
+              {
+                id: 'g1',
+                name: `${eventName} · ${categoryName}`,
+                category: `${res.event.category || 'Endurance'} (${categoryName})`,
+                date: res.event.date,
+                target_metric: categoryDist,
+                progress: 10,
+                is_active: true,
+              },
+            ],
       }));
 
       // Auto-schedule race day into Calendar
       useCalendarStore.getState().addEvent({
-        title: `🏁 ${res.event.name}`,
-        subtitle: `${res.event.sport} · ${res.event.region}`,
+        title: `🏁 ${eventName} (${categoryName})`,
+        subtitle: `${categoryDist} · ${res.event.region || 'Race Day'}`,
         start: '05:30',
         end: '10:30',
         date: res.event.date,
         cat: 'green',
         kind: 'health',
-        detail: `Official Target Race Day! Target finish: ${res.event.target_time || 'Sub 4:15 hrs'}`,
+        detail: `Official Target Race Day! Category: ${categoryName} (${categoryDist}). Target finish: ${targetTime}`,
       });
 
-      return res.message;
+      return `${eventName} (${categoryName}) locked in as primary race goal!`;
     } catch (err: any) {
       console.warn('Failed to lock in target race:', err);
       throw err;

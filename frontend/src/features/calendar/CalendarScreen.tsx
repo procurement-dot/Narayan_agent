@@ -10,7 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useCalendarStore } from './calendar.store';
-import { useNavigationStore } from '../navigation/navigation.store';
+import { useNavigationStore, STANDALONE_NOTES_MODE } from '../navigation/navigation.store';
 import { CalendarEvent } from './calendar.types';
 import { useToast } from '../../shared/components/Toast';
 import { lockScreenService } from './lockScreen.service';
@@ -18,6 +18,77 @@ import { lockScreenService } from './lockScreen.service';
 const UNIT = 86; // 86px per hour (exact match to HTML prototype)
 const START_HOUR = 5;
 const LAST_HOUR = 25;
+
+interface CriticalApprovalItem {
+  id: string;
+  category: 'workout_safety' | 'new_supplement' | 'schedule_clash' | 'family_checkup';
+  badge: string;
+  badgeColor: string;
+  badgeBg: string;
+  title: string;
+  subtitle: string;
+  detail: string;
+  actionLabel: string;
+  actionColor: string;
+  impactNote: string;
+}
+
+const INITIAL_CRITICAL_APPROVALS: CriticalApprovalItem[] = [
+  {
+    id: 'appr-recovery-safety',
+    category: 'workout_safety',
+    badge: 'Workout Safety',
+    badgeColor: '#c2410c',
+    badgeBg: '#ffedd5',
+    title: 'Low Recovery Alert · Shift Hard Run to Recovery Walk?',
+    subtitle: 'Sleep was 4h 45m · Resting HR 58 bpm (+6 bpm elevated)',
+    detail: "Today's scheduled 6 km Interval repeats carries elevated soft-tissue strain risk. Clinical engine recommends downgrading to a 30-min gentle restorative walk.",
+    impactNote: 'Replaces 07:00 AM Interval Run with 30-min Recovery Walk in Calendar',
+    actionLabel: '✓ Switch to Recovery Walk',
+    actionColor: '#15803d',
+  },
+  {
+    id: 'appr-vitd3-new',
+    category: 'new_supplement',
+    badge: 'New Prescription ℞',
+    badgeColor: '#7c3aed',
+    badgeBg: '#f3e8ff',
+    title: 'Low Vitamin D3 Detected · Schedule Weekly Dose?',
+    subtitle: 'Lab Diagnostic Audit: 24 ng/mL (Optimal is 40–70)',
+    detail: 'Weekly Cholecalciferol (60,000 IU) supplementation recommended with Sunday breakfast for optimal bone density and muscular recovery.',
+    impactNote: 'Adds recurring Sunday 09:30 AM Vitamin D3 dose to Calendar',
+    actionLabel: '✓ Approve & Schedule D3',
+    actionColor: '#7c3aed',
+  },
+  {
+    id: 'appr-lunch-clash',
+    category: 'schedule_clash',
+    badge: 'Schedule Conflict',
+    badgeColor: '#b45309',
+    badgeBg: '#fef3c7',
+    title: 'Client Meeting Conflicts with Lunch · Shift to 02:00 PM?',
+    subtitle: 'Client Negotiation Call synced at 01:00 PM',
+    detail: 'Your 01:00 PM Balanced Lunch overlaps with an incoming executive meeting. Shifting lunch by 1 hour preserves digestive health without missing the call.',
+    impactNote: 'Shifts Balanced Lunch from 01:00 PM to 02:00 PM in Calendar',
+    actionLabel: '✓ Shift Lunch to 2:00 PM',
+    actionColor: '#b45309',
+  },
+  {
+    id: 'appr-mother-checkup',
+    category: 'family_checkup',
+    badge: 'Senior Care Checkup',
+    badgeColor: '#0369a1',
+    badgeBg: '#e0f2fe',
+    title: "Mother's Glucose Review Due · Confirm Dec 05 Lab Slot?",
+    subtitle: 'Sulbha (62y) · 30-Day Follow-up Protocol',
+    detail: 'Previous HbA1c was slightly elevated at 6.2%. Preventive care cadence recommends fasting blood glucose and blood pressure review on Dec 05 at 09:00 AM.',
+    impactNote: "Books Dec 05 (09:00 AM) Lab Checkup in Calendar",
+    actionLabel: "✓ Confirm Mother's Checkup",
+    actionColor: '#0369a1',
+  },
+];
+
+const NOTES_CRITICAL_APPROVALS: CriticalApprovalItem[] = [];
 
 export const CalendarScreen: React.FC = () => {
   const {
@@ -34,6 +105,7 @@ export const CalendarScreen: React.FC = () => {
     closeAddTask,
     addEvent,
     deleteEvent,
+    updateEvent,
     selectedEvent,
     selectEvent,
     fetchDayEvents,
@@ -97,15 +169,38 @@ export const CalendarScreen: React.FC = () => {
 
   const currentHour = Math.floor(nowMinutes / 60);
 
-  // Scroll to current time on mount in timeline mode
+  // Reliable cross-platform scroll helper (supports React Native Web DOM node and Native)
+  const scrollToY = (targetY: number) => {
+    try {
+      const node = (scrollRef.current as any)?.getScrollableNode?.() || (scrollRef.current as any);
+      if (node && typeof node.scrollTo === 'function') {
+        node.scrollTo({ top: targetY, behavior: 'smooth' });
+      } else if (node && typeof node.scrollTop !== 'undefined') {
+        node.scrollTop = targetY;
+      } else if (scrollRef.current?.scrollTo) {
+        scrollRef.current.scrollTo({ y: targetY, animated: true });
+      }
+    } catch (_) {}
+  };
+
+  const scrollToNow = () => {
+    const targetY = Math.max(0, (nowMinutes - START_HOUR * 60) * (UNIT / 60) - 180);
+    scrollToY(targetY);
+  };
+
+  // Auto-scroll to current time on mount in timeline mode
   useEffect(() => {
     if (mode === 'timeline') {
-      const targetY = Math.max(0, (nowMinutes - START_HOUR * 60) * (UNIT / 60) - 220);
-      setTimeout(() => {
-        scrollRef.current?.scrollTo({ y: targetY, animated: true });
-      }, 300);
+      const t1 = setTimeout(scrollToNow, 100);
+      const t2 = setTimeout(scrollToNow, 400);
+      const t3 = setTimeout(scrollToNow, 900);
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+        clearTimeout(t3);
+      };
     }
-  }, [mode]);
+  }, [mode, events.length]);
 
   // Add Task Form state
   const [newTitle, setNewTitle] = useState('');
@@ -175,6 +270,95 @@ export const CalendarScreen: React.FC = () => {
     } catch {
       showToast('Could not save to Calendar', 'warning');
     }
+  };
+
+  // Critical Health & Rhythm Approvals State
+  const [isApprovalsOpen, setIsApprovalsOpen] = useState(false);
+  const [pendingApprovals, setPendingApprovals] = useState<CriticalApprovalItem[]>(
+    STANDALONE_NOTES_MODE ? NOTES_CRITICAL_APPROVALS : INITIAL_CRITICAL_APPROVALS
+  );
+
+  const handleAcceptApproval = async (item: CriticalApprovalItem) => {
+    try {
+      if (item.id === 'appr-recovery-safety') {
+        const workoutEvent = events.find(
+          (e) => e.title.includes('Run') || e.title.includes('Cadence') || e.id.includes('workout')
+        );
+        if (workoutEvent) {
+          await updateEvent(workoutEvent.id, {
+            title: '🧘 Restorative Recovery Walk (30 min)',
+            subtitle: 'Gentle aerobic walk · Low strain reset',
+            start: '07:00',
+            end: '07:30',
+            detail: 'Downgraded from 6km interval repeats due to low sleep recovery score (4h 45m).',
+            cat: 'green',
+            kind: 'health',
+          });
+        } else {
+          await addEvent({
+            title: '🧘 Restorative Recovery Walk (30 min)',
+            subtitle: 'Gentle aerobic walk · Low strain reset',
+            start: '07:00',
+            end: '07:30',
+            cat: 'green',
+            kind: 'health',
+            detail: 'Downgraded from 6km interval repeats due to low sleep recovery score (4h 45m).',
+          });
+        }
+        showToast('Switched 07:00 AM workout to 30-min Recovery Walk!', 'success');
+      } else if (item.id === 'appr-vitd3-new') {
+        await addEvent({
+          title: '💊 Weekly Vitamin D3 (60,000 IU)',
+          subtitle: 'Cholecalciferol · Take with Sunday breakfast fats',
+          start: '09:30',
+          end: '09:45',
+          cat: 'purple',
+          kind: 'health',
+          detail: 'Weekly prescription supplementation recommended in Clinical Vitality Audit',
+        });
+        showToast('Scheduled weekly Vitamin D3 dose for Sundays at 09:30 AM!', 'success');
+      } else if (item.id === 'appr-lunch-clash') {
+        const lunchEvent = events.find((e) => e.title.includes('Lunch') || e.id.includes('lunch'));
+        if (lunchEvent) {
+          await updateEvent(lunchEvent.id, {
+            start: '14:00',
+            end: '14:45',
+            subtitle: 'Shifted by 1 hr to accommodate 01:00 PM client meeting',
+          });
+        } else {
+          await addEvent({
+            title: '🥗 Balanced Lunch (Low Glycemic)',
+            subtitle: 'Shifted by 1 hr to accommodate 01:00 PM client meeting',
+            start: '14:00',
+            end: '14:45',
+            cat: 'peach',
+            kind: 'health',
+          });
+        }
+        showToast('Shifted Balanced Lunch to 02:00 PM!', 'success');
+      } else if (item.id === 'appr-mother-checkup') {
+        await addEvent({
+          title: "🩺 Mother's Fasting Glucose & BP Checkup",
+          subtitle: 'Sulbha (62y) · Senior Care Cadence Review',
+          start: '09:00',
+          end: '10:15',
+          date: '2026-12-05',
+          cat: 'purple',
+          kind: 'health',
+          detail: 'Fasting Glucose, HbA1c, Blood Pressure follow-up with Dr. NRYN AI Preventive Care',
+        });
+        showToast("Confirmed Mother's Dec 05 checkup in Calendar!", 'success');
+      }
+
+      setPendingApprovals((prev) => prev.filter((p) => p.id !== item.id));
+    } catch {
+      showToast('Could not process approval', 'warning');
+    }
+  };
+
+  const handleDismissApproval = (itemId: string) => {
+    setPendingApprovals((prev) => prev.filter((p) => p.id !== itemId));
+    showToast('Approval dismissed', 'info');
   };
 
   const crossModuleCounts = useMemo(() => {
@@ -394,18 +578,35 @@ export const CalendarScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
 
-            <TouchableOpacity
-              style={[styles.syncHeaderBtn, isSyncing && styles.syncHeaderBtnDisabled]}
-              onPress={handleManualSync}
-              disabled={isSyncing}
-              activeOpacity={0.7}
-            >
-              {isSyncing ? (
-                <ActivityIndicator size="small" color="#27382d" />
-              ) : (
-                <Text style={styles.syncHeaderBtnText}>Sync ↻</Text>
-              )}
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                style={[styles.syncHeaderBtn, isSyncing && styles.syncHeaderBtnDisabled]}
+                onPress={handleManualSync}
+                disabled={isSyncing}
+                activeOpacity={0.7}
+              >
+                {isSyncing ? (
+                  <ActivityIndicator size="small" color="#27382d" />
+                ) : (
+                  <Text style={styles.syncHeaderBtnText}>Sync ↻</Text>
+                )}
+              </TouchableOpacity>
+
+              {/* Critical Approvals Bell Button */}
+              <TouchableOpacity
+                style={styles.bellHeaderBtn}
+                onPress={() => setIsApprovalsOpen(true)}
+                activeOpacity={0.7}
+                accessibilityLabel="Critical Health & Rhythm Approvals"
+              >
+                <Text style={styles.bellIconText}>🔔</Text>
+                {pendingApprovals.length > 0 && (
+                  <View style={styles.bellBadge}>
+                    <Text style={styles.bellBadgeText}>{pendingApprovals.length}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </View>
@@ -915,6 +1116,97 @@ export const CalendarScreen: React.FC = () => {
         </View>
       </Modal>
 
+      {/* Critical Health & Rhythm Approvals Modal Sheet */}
+      <Modal visible={isApprovalsOpen} transparent animationType="slide">
+        <View style={styles.approvalsOverlay}>
+          <View style={styles.approvalsSheet}>
+            <View style={styles.approvalsHandle} />
+
+            {/* Header */}
+            <View style={styles.approvalsHeaderRow}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.approvalsHeaderKicker}>APPROVAL-FIRST GOVERNANCE</Text>
+                <Text style={styles.approvalsHeaderTitle}>Critical Approvals & Smart Shifts</Text>
+                <Text style={styles.approvalsHeaderSub}>
+                  Routine meals & runs auto-sync. Only critical safety & doctor items require sign-off.
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.approvalsCloseBtn}
+                onPress={() => setIsApprovalsOpen(false)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.approvalsCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Content List */}
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+              {pendingApprovals.length === 0 ? (
+                <View style={styles.approvalsEmptyBox}>
+                  <Text style={{ fontSize: 32 }}>✨</Text>
+                  <Text style={styles.approvalsEmptyTitle}>All Caught Up</Text>
+                  <Text style={styles.approvalsEmptySub}>
+                    Zero pending exceptions. Routine workouts, 3 meals, and daily vitamins are auto-running on your calendar.
+                  </Text>
+                </View>
+              ) : (
+                pendingApprovals.map((item) => (
+                  <View key={item.id} style={styles.approvalCard}>
+                    {/* Badge Pill */}
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <View style={[styles.approvalBadgePill, { backgroundColor: item.badgeBg }]}>
+                        <Text style={[styles.approvalBadgeText, { color: item.badgeColor }]}>
+                          {item.badge}
+                        </Text>
+                      </View>
+                      <Text style={styles.approvalPendingStatus}>Requires Sign-off</Text>
+                    </View>
+
+                    {/* Titles */}
+                    <Text style={styles.approvalCardTitle}>{item.title}</Text>
+                    <Text style={styles.approvalCardSub}>{item.subtitle}</Text>
+
+                    {/* Clinical Detail Box */}
+                    <View style={styles.approvalDetailBox}>
+                      <Text style={styles.approvalDetailText}>{item.detail}</Text>
+                    </View>
+
+                    {/* Impact Note */}
+                    <View style={styles.approvalImpactRow}>
+                      <Text style={{ fontSize: 11 }}>⚡</Text>
+                      <Text style={styles.approvalImpactText}>{item.impactNote}</Text>
+                    </View>
+
+                    {/* Action Buttons */}
+                    <View style={styles.approvalBtnRow}>
+                      <TouchableOpacity
+                        style={styles.approvalDismissBtn}
+                        onPress={() => handleDismissApproval(item.id)}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.approvalDismissText}>Dismiss</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.approvalAcceptBtn, { backgroundColor: item.actionColor }]}
+                        onPress={() => handleAcceptApproval(item)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={styles.approvalAcceptText}>{item.actionLabel}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+
+            <Text style={styles.approvalsFooterNote}>
+              Protected by NRYN Approval-First Protocol · No unsolicited calendar overwrites
+            </Text>
+          </View>
+        </View>
+      </Modal>
+
       {/* Floating Unlock Button when phone is locked */}
       {isPhoneLocked && (
         <TouchableOpacity
@@ -1050,6 +1342,206 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#49544b',
   },
+  bellHeaderBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 7,
+    borderRadius: 999,
+    backgroundColor: '#f1f2ee',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  bellIconText: {
+    fontSize: 12,
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: '#ea580c',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+  },
+  bellBadgeText: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  approvalsOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  approvalsSheet: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 28,
+    maxHeight: '85%',
+  },
+  approvalsHandle: {
+    width: 40,
+    height: 4,
+    backgroundColor: '#e2e8f0',
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  approvalsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  approvalsHeaderKicker: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#059669',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  approvalsHeaderTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginTop: 2,
+  },
+  approvalsHeaderSub: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  approvalsCloseBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  approvalsCloseText: {
+    fontSize: 13,
+    color: '#64748b',
+    fontWeight: '700',
+  },
+  approvalCard: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    marginBottom: 12,
+    gap: 8,
+  },
+  approvalBadgePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    alignSelf: 'flex-start',
+  },
+  approvalBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+  },
+  approvalPendingStatus: {
+    fontSize: 9.5,
+    color: '#94a3b8',
+    fontWeight: '600',
+  },
+  approvalCardTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  approvalCardSub: {
+    fontSize: 11,
+    color: '#475569',
+  },
+  approvalDetailBox: {
+    backgroundColor: '#ffffff',
+    borderRadius: 8,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+  },
+  approvalDetailText: {
+    fontSize: 11,
+    color: '#334155',
+    lineHeight: 16,
+  },
+  approvalImpactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  approvalImpactText: {
+    fontSize: 10,
+    color: '#64748b',
+    fontStyle: 'italic',
+  },
+  approvalBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    marginTop: 4,
+  },
+  approvalDismissBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+  },
+  approvalDismissText: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  approvalAcceptBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  approvalAcceptText: {
+    fontSize: 11,
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  approvalsEmptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  approvalsEmptyTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  approvalsEmptySub: {
+    fontSize: 12,
+    color: '#64748b',
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  approvalsFooterNote: {
+    fontSize: 10,
+    color: '#94a3b8',
+    textAlign: 'center',
+    marginTop: 8,
+  },
   dayToggle: {
     flexDirection: 'row',
     backgroundColor: '#f1f2ee',
@@ -1088,22 +1580,24 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    height: 1,
+    height: 48,
+    marginTop: -24,
     flexDirection: 'row',
     alignItems: 'center',
+    pointerEvents: 'none',
   },
   hourDigit: {
     width: 76,
     paddingRight: 14,
     textAlign: 'right',
-    fontSize: 13,
-    fontWeight: '400',
+    fontSize: 34,
+    fontWeight: '300',
     color: '#b6bcb5',
-    letterSpacing: -0.5,
+    letterSpacing: -1,
   },
   hourDigitNear: {
-    color: '#343c36',
-    fontWeight: '600',
+    color: '#ca8268',
+    fontWeight: '700',
   },
   hourRule: {
     flex: 1,
@@ -1148,8 +1642,10 @@ const styles = StyleSheet.create({
   nowBadgeText: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#c37c5d',
+    color: '#ca8268',
     letterSpacing: -0.3,
+    textAlign: 'right',
+    paddingRight: 14,
   },
   nowDot: {
     width: 8,

@@ -1,11 +1,11 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigationStore } from '../features/navigation/navigation.store';
+import { useNavigationStore, ACTIVE_APP_MODE, STANDALONE_HEALTH_MODE, STANDALONE_NOTES_MODE } from '../features/navigation/navigation.store';
 import { Dock } from '../features/navigation/Dock';
 import { BottomBar } from '../features/navigation/BottomBar';
 import { AskNrynSheet } from '../features/chat/AskNrynSheet';
-import { colors } from '../shared/theme/tokens';
+import { colors, radii, spacing, typography } from '../shared/theme/tokens';
 
 // Space Screens
 import { CalendarScreen } from '../features/calendar';
@@ -24,15 +24,32 @@ import { SettingsScreen } from '../features/settings';
 
 export default function Index() {
   const currentSpace = useNavigationStore((state) => state.currentSpace);
+  const navigate = useNavigationStore((state) => state.navigate);
+
+  React.useEffect(() => {
+    if (ACTIVE_APP_MODE === 'notes') {
+      navigate('notes');
+    } else if (ACTIVE_APP_MODE === 'health') {
+      navigate('health');
+    }
+  }, []);
 
   const renderActiveSpace = () => {
+    if (ACTIVE_APP_MODE === 'notes') {
+      if (currentSpace === 'today') return <CalendarScreen />;
+      if (currentSpace === 'settings') return <SettingsScreen />;
+      return <NotesScreen />;
+    }
+
     switch (currentSpace) {
-      case 'today':
-        return <CalendarScreen />;
-      case 'kickstart':
-        return <KickstartScreen />;
       case 'health':
         return <HealthScreen />;
+      case 'today':
+        return <CalendarScreen />;
+      case 'settings':
+        return <SettingsScreen />;
+      case 'kickstart':
+        return <KickstartScreen />;
       case 'inbox':
         return <PeopleScreen />;
       case 'email':
@@ -51,10 +68,8 @@ export default function Index() {
         return <GrowthScreen />;
       case 'notes':
         return <NotesScreen />;
-      case 'settings':
-        return <SettingsScreen />;
       default:
-        return <CalendarScreen />;
+        return ACTIVE_APP_MODE === 'notes' ? <NotesScreen /> : ACTIVE_APP_MODE === 'health' ? <HealthScreen /> : <CalendarScreen />;
     }
   };
 

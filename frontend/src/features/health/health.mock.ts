@@ -1,4 +1,30 @@
-import { HealthGoal, PersonName, SportsEvent, TrainingDay } from './health.types';
+import { HealthGoal, PersonName, RaceCategory, SportsEvent, TrainingDay } from './health.types';
+
+export const DEFAULT_MARATHON_CATEGORIES: RaceCategory[] = [
+  { id: 'full', name: 'Full Marathon', distance: '42.2 km', distanceKm: 42.2, targetTime: 'Sub 4:15 hrs', description: 'Complete 42.195 km championship endurance test' },
+  { id: 'half', name: 'Half Marathon', distance: '21.1 km', distanceKm: 21.1, targetTime: 'Sub 2:05 hrs', description: 'Paced 21.097 km high-cadence endurance run' },
+  { id: '10k', name: '10K Challenge', distance: '10.0 km', distanceKm: 10.0, targetTime: 'Sub 52 mins', description: 'Lactate threshold 10 km speed endurance' },
+  { id: '5k', name: '5K Fun Run', distance: '5.0 km', distanceKm: 5.0, targetTime: 'Sub 28 mins', description: 'Accessible 5 km community fitness & form build' },
+];
+
+export const DEFAULT_TRAIL_CATEGORIES: RaceCategory[] = [
+  { id: 'trail-100k', name: '100K Ultra Trail', distance: '100.0 km', distanceKm: 100.0, targetTime: 'Sub 15:30 hrs', description: 'Torna to Rajgad mountain ridge trail with 4,200m elevation gain' },
+  { id: 'trail-50k', name: '50K Mountain Challenge', distance: '50.0 km', distanceKm: 50.0, targetTime: 'Sub 6:45 hrs', description: 'Technical single-track Western Ghats elevation test with 2,400m ascent' },
+  { id: 'trail-25k', name: '25K Trail Run', distance: '25.0 km', distanceKm: 25.0, targetTime: 'Sub 3:15 hrs', description: 'Fast mountain trails & rocky descent challenge' },
+  { id: 'trail-10k', name: '10K Hill Ascent', distance: '10.0 km', distanceKm: 10.0, targetTime: 'Sub 1:15 hrs', description: 'Introductory mountain trail run through Sinhagad foothills' },
+];
+
+export const DEFAULT_SHHM_CATEGORIES: RaceCategory[] = [
+  { id: 'shhm-half', name: 'Half Marathon (Hill Run)', distance: '21.1 km', distanceKm: 21.1, targetTime: 'Sub 2:08 hrs', description: 'Famous Kas Pathar uphill course with 450m elevation gain' },
+  { id: 'shhm-10k', name: '10K Hill Challenge', distance: '10.0 km', distanceKm: 10.0, targetTime: 'Sub 55 mins', description: 'High-cadence hill ascent & downhill stride' },
+  { id: 'shhm-5k', name: '5K Fun Hill Run', distance: '5.0 km', distanceKm: 5.0, targetTime: 'Sub 30 mins', description: 'Family and community hill run' },
+];
+
+export const DEFAULT_TRIATHLON_CATEGORIES: RaceCategory[] = [
+  { id: 'tri-70-3', name: 'Ironman 70.3 (Full)', distance: '113.0 km', distanceKm: 113.0, targetTime: 'Sub 6:30 hrs', description: '1.9 km Ocean Swim + 90 km Bike + 21.1 km Run' },
+  { id: 'tri-relay', name: 'Ironman 70.3 Relay', distance: '113.0 km', distanceKm: 113.0, targetTime: 'Sub 6:00 hrs', description: '3-Person Team (Swim, Cycle, Run segments)' },
+  { id: 'tri-olympic', name: 'Olympic Distance', distance: '51.5 km', distanceKm: 51.5, targetTime: 'Sub 3:00 hrs', description: '1.5 km Swim + 40 km Bike + 10 km Run' },
+];
 
 export const HEALTH_GOALS: HealthGoal[] = [
   {
@@ -34,6 +60,8 @@ export const SPORTS_EVENTS: SportsEvent[] = [
     location: 'Pune, Maharashtra',
     source: 'Townscript',
     link: 'https://marathonpune.com',
+    categories: DEFAULT_MARATHON_CATEGORIES,
+    selectedCategory: 'Full Marathon',
   },
   {
     id: 'se-pune-half-2026',
@@ -47,6 +75,8 @@ export const SPORTS_EVENTS: SportsEvent[] = [
     location: 'Balewadi Stadium, Pune',
     source: 'IndiaRunning',
     link: 'https://indiarunning.com/events',
+    categories: DEFAULT_MARATHON_CATEGORIES,
+    selectedCategory: 'Half Marathon',
   },
   {
     id: 'se-nashik-2027',
@@ -60,6 +90,8 @@ export const SPORTS_EVENTS: SportsEvent[] = [
     location: 'Nashik, Maharashtra',
     source: 'IndiaRunning',
     link: 'https://indiarunning.com',
+    categories: DEFAULT_MARATHON_CATEGORIES,
+    selectedCategory: 'Half Marathon',
   },
   {
     id: 'se-tmm-2027',
@@ -73,6 +105,8 @@ export const SPORTS_EVENTS: SportsEvent[] = [
     location: 'Mumbai, Maharashtra',
     source: 'Procam / IndiaRunning',
     link: 'https://tatamumbaimarathon.procam.in',
+    categories: DEFAULT_MARATHON_CATEGORIES,
+    selectedCategory: 'Full Marathon',
   },
   {
     id: 'se-delhi-2026',
@@ -86,6 +120,8 @@ export const SPORTS_EVENTS: SportsEvent[] = [
     location: 'JLN Stadium, New Delhi',
     source: 'Procam / IndiaRunning',
     link: 'https://vedantadelhihalfmarathon.procam.in',
+    categories: DEFAULT_MARATHON_CATEGORIES,
+    selectedCategory: 'Half Marathon',
   },
   {
     id: 'se-bengaluru-2027',
@@ -144,15 +180,17 @@ export const SPORTS_EVENTS: SportsEvent[] = [
   {
     id: 'se-shhm-2027',
     name: 'Satara Hill Half Marathon (SHHM)',
-    sport: 'Mountain Half Marathon (21.1 km)',
+    sport: 'Mountain Half Marathon (21.1 km / 10 km / 5 km)',
     category: 'Trail running',
     region: 'Nearby',
     date: '2027-09-12',
     registered: false,
-    target_time: 'Sub 2:10 hrs',
+    target_time: 'Sub 2:08 hrs',
     location: 'Satara, Maharashtra',
-    source: 'Townscript / IndiaRunning',
+    source: 'Townscript / IndiaRunning Live',
     link: 'https://satarahillmarathon.com',
+    categories: DEFAULT_SHHM_CATEGORIES,
+    selectedCategory: 'Half Marathon (Hill Run)',
   },
   {
     id: 'se-lmr-2027',
@@ -166,19 +204,23 @@ export const SPORTS_EVENTS: SportsEvent[] = [
     location: 'Lonavala Ghats, Maharashtra',
     source: 'Townscript',
     link: 'https://townscript.com',
+    categories: DEFAULT_MARATHON_CATEGORIES,
+    selectedCategory: 'Half Marathon',
   },
   {
     id: 'se-sut-2027',
     name: 'Sahyadri Ultra Trail (SUT)',
-    sport: 'Sahyadri Mountain Trail (50 km / 25 km)',
+    sport: 'Sahyadri Mountain Trail (100k / 50k / 25k / 10k)',
     category: 'Trail running',
     region: 'Nearby',
     date: '2027-01-23',
     registered: false,
-    target_time: 'Sub 5:30 hrs',
+    target_time: 'Sub 6:45 hrs',
     location: 'Velhe, Pune, Maharashtra',
-    source: 'ITRA / IndiaRunning',
-    link: 'https://townscript.com',
+    source: 'Townscript / ITRA Live',
+    link: 'https://www.townscript.com/e/sahyadri-ultra-trail',
+    categories: DEFAULT_TRAIL_CATEGORIES,
+    selectedCategory: '50K Mountain Challenge',
   },
   {
     id: 'se-him-trail-2027',
@@ -404,8 +446,10 @@ export const SPORTS_EVENTS: SportsEvent[] = [
     registered: false,
     target_time: 'Sub 6:15 hrs',
     location: 'Miramar Beach, Goa',
-    source: 'Ironman Global / IndiaRunning',
+    source: 'Ironman Global / IndiaRunning Live',
     link: 'https://ironman.com/im703-goa',
+    categories: DEFAULT_TRIATHLON_CATEGORIES,
+    selectedCategory: 'Ironman 70.3 (Full)',
   },
   {
     id: 'se-kona-2027',

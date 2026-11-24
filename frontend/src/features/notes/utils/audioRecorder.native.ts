@@ -1,106 +1,75 @@
-import { Audio } from 'expo-av';
-import * as FileSystem from 'expo-file-system';
-import { NativeModules, Platform } from 'react-native';
+import { NativeModules, Platform, PermissionsAndroid } from 'react-native';
 
 export interface AudioRecordResult {
   audioBase64?: string;
   rawTranscript?: string;
   mimeType: string;
+  durationSeconds?: number;
+  fileSize?: number;
 }
 
 class NativeAudioRecorder {
-  private recording: Audio.Recording | null = null;
+  public onLiveTranscript?: (text: string) => void;
+  public onVolumeChange?: (volume: number) => void;
 
-  async start(lang: string = 'mr-IN'): Promise<boolean> {
+  async prewarm(): Promise<void> {}
+
+  async start(): Promise<boolean> {
     try {
-      // 1. Start Native Android Speech Recognition for live spoken transcript
-      if (Platform.OS === 'android' && NativeModules.OAuthServer?.startSpeechRecognition) {
-        try {
-          await NativeModules.OAuthServer.startSpeechRecognition(lang);
-        } catch (speechErr) {
-          console.warn('[SpeechRecognizer] start failed:', speechErr);
+      if (Platform.OS === 'android') {
+        const granted = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+          {
+            title: 'Meeting Microphone Access',
+            message: 'NRYN needs access to your microphone to capture voice meetings and generate automated Minutes of Meeting (MoM).',
+            buttonPositive: 'Allow',
+            buttonNegative: 'Deny',
+          }
+        );
+
+        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+          console.warn('[MeetingAudioRecorder] RECORD_AUDIO permission was denied by user');
+          return false;
+        }
+
+        if (NativeModules.MeetingAudioRecorder?.startRecording) {
+          const started = await NativeModules.MeetingAudioRecorder.startRecording();
+          return started;
         }
       }
-
-      // 2. Request mic permission and start expo-av audio recording
-      const perm = await Audio.requestPermissionsAsync();
-      if (!perm.granted) {
-        console.warn('Microphone permission not granted on mobile');
-        return false;
-      }
-
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
-
-      const recording = new Audio.Recording();
-      await recording.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-      await recording.startAsync();
-      this.recording = recording;
-      return true;
+      return false;
     } catch (err) {
-      console.error('Failed to start native audio recording:', err);
+      console.error('[NativeAudioRecorder] start error:', err);
       return false;
     }
   }
 
   async stop(): Promise<AudioRecordResult> {
-    let rawTranscript = '';
-
-    // 1. Stop Speech Recognition and fetch transcribed words
-    if (Platform.OS === 'android' && NativeModules.OAuthServer?.stopSpeechRecognition) {
-      try {
-        const text = await NativeModules.OAuthServer.stopSpeechRecognition();
-        if (text && typeof text === 'string') {
-          rawTranscript = text.trim();
-        }
-      } catch (speechErr) {
-        console.warn('[SpeechRecognizer] stop failed:', speechErr);
-      }
-    }
-
     try {
-      if (!this.recording) {
-        return { rawTranscript, mimeType: 'audio/m4a' };
-      }
-
-      await this.recording.stopAndUnloadAsync();
-      const uri = this.recording.getURI();
-      this.recording = null;
-
-      if (uri) {
-        const base64Data = await FileSystem.readAsStringAsync(uri, {
-          encoding: FileSystem.EncodingType.Base64,
-        });
+      if (Platform.OS === 'android' && NativeModules.MeetingAudioRecorder?.stopRecording) {
+        const result = await NativeModules.MeetingAudioRecorder.stopRecording();
         return {
-          audioBase64: `data:audio/m4a;base64,${base64Data}`,
-          rawTranscript,
-          mimeType: 'audio/m4a',
+          rawTranscript: '',
+          audioBase64: result?.audioBase64 || undefined,
+          mimeType: result?.mimeType || 'audio/m4a',
+          durationSeconds: result?.durationSeconds || 1,
+          fileSize: result?.fileSize || 0,
         };
       }
-
-      return { rawTranscript, mimeType: 'audio/m4a' };
+      return { rawTranscript: '', mimeType: 'audio/m4a' };
     } catch (err) {
-      console.error('Error stopping native audio recording:', err);
-      this.cleanup();
-      return { rawTranscript, mimeType: 'audio/m4a' };
+      console.error('[NativeAudioRecorder] stop error:', err);
+      return { rawTranscript: '', mimeType: 'audio/m4a' };
     }
   }
 
   cancel() {
-    if (Platform.OS === 'android' && NativeModules.OAuthServer?.stopSpeechRecognition) {
-      NativeModules.OAuthServer.stopSpeechRecognition().catch(() => {});
-    }
-    this.cleanup();
-  }
-
-  private cleanup() {
-    if (this.recording) {
-      try {
-        this.recording.stopAndUnloadAsync();
-      } catch (e) {}
-      this.recording = null;
+    try {
+      if (Platform.OS === 'android' && NativeModules.MeetingAudioRecorder?.cancelRecording) {
+        NativeModules.MeetingAudioRecorder.cancelRecording();
+      }
+    } catch (err) {
+      console.error('[NativeAudioRecorder] cancel error:', err);
     }
   }
 }

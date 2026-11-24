@@ -7,6 +7,11 @@ import {
   UpdateCalendarEventPayload,
 } from './calendar.types';
 import { calendarApi } from './calendar.api';
+import {
+  INITIAL_CALENDAR_EVENTS,
+  getEventsForDate,
+  getInitialMonthOverview,
+} from './calendar.mock';
 
 function getTodayString(): string {
   const d = new Date();
@@ -47,11 +52,11 @@ interface CalendarState {
 }
 
 export const useCalendarStore = create<CalendarState>((set, get) => ({
-  events: [],
+  events: INITIAL_CALENDAR_EVENTS,
   mode: 'timeline',
   dayOffset: 0,
   selectedDate: getTodayString(),
-  monthOverview: null,
+  monthOverview: getInitialMonthOverview(new Date().getFullYear(), new Date().getMonth() + 1),
   monthViewDate: {
     year: new Date().getFullYear(),
     month: new Date().getMonth() + 1,
@@ -80,14 +85,40 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
     try {
       set({ isLoading: true });
       const data = await calendarApi.getDayEvents(targetDate);
-      if (Array.isArray(data)) {
-        set({ events: data });
+      if (Array.isArray(data) && data.length > 0) {
+        // Live server returned events
+        const localEvents = get().events.filter(
+          (e) => e.id.startsWith('temp-') || e.source === 'local' || e.title.includes('🎙️') || e.title.includes('📌') || (e.detail && e.detail.includes('MoM Action Item'))
+        );
+        const serverIds = new Set(data.map((d) => d.id));
+        const combined = [...data, ...localEvents.filter((e) => !serverIds.has(e.id))].sort((a, b) =>
+          a.start.localeCompare(b.start)
+        );
+        set({ events: combined });
       } else {
-        set({ events: [] });
+        // Server returned empty or offline: populate rhythm schedule
+        const defaultEvents = getEventsForDate(targetDate);
+        const localEvents = get().events.filter(
+          (e) => e.id.startsWith('temp-') || e.source === 'local' || e.title.includes('🎙️') || e.title.includes('📌') || (e.detail && e.detail.includes('MoM Action Item'))
+        );
+        const defIds = new Set(defaultEvents.map((d) => d.id));
+        const combined = [...defaultEvents, ...localEvents.filter((e) => !defIds.has(e.id))].sort((a, b) =>
+          a.start.localeCompare(b.start)
+        );
+        set({ events: combined });
       }
     } catch (err) {
-      console.warn('[CalendarStore] Could not fetch live events from backend:', err);
-      set({ events: [] });
+      console.warn('[CalendarStore] Could not fetch live events from backend (using offline rhythm):', err);
+      // Offline fallback
+      const defaultEvents = getEventsForDate(targetDate);
+      const localEvents = get().events.filter(
+        (e) => e.id.startsWith('temp-') || e.source === 'local' || e.title.includes('🎙️') || e.title.includes('📌') || (e.detail && e.detail.includes('MoM Action Item'))
+      );
+      const defIds = new Set(defaultEvents.map((d) => d.id));
+      const combined = [...defaultEvents, ...localEvents.filter((e) => !defIds.has(e.id))].sort((a, b) =>
+        a.start.localeCompare(b.start)
+      );
+      set({ events: combined });
     } finally {
       set({ isLoading: false });
     }
@@ -98,9 +129,14 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
     const m = month || get().monthViewDate.month;
     try {
       const overview = await calendarApi.getMonthOverview(y, m);
-      set({ monthOverview: overview });
+      if (overview && overview.dots && Object.keys(overview.dots).length > 0) {
+        set({ monthOverview: overview });
+      } else {
+        set({ monthOverview: getInitialMonthOverview(y, m) });
+      }
     } catch (err) {
-      console.warn('[CalendarStore] Could not fetch month overview:', err);
+      console.warn('[CalendarStore] Could not fetch month overview, using initial dots:', err);
+      set({ monthOverview: getInitialMonthOverview(y, m) });
     }
   },
 
@@ -117,7 +153,11 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
       cat: payload.cat || 'peach',
       kind: payload.kind || 'work',
       detail: payload.detail,
-      source: payload.syncToGoogle ? 'google_calendar' : 'local',
+      source: payload.syncToGoogle
+        ? 'google_calendar'
+        : (payload.title.includes('📌') || payload.title.includes('Action')
+            ? 'notes_action'
+            : (payload.title.includes('🎙️') || payload.kind === 'work' ? 'notes_mom' : 'local')),
       status: 'active',
     };
 

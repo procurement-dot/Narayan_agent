@@ -2,61 +2,41 @@ import { NoteItem } from './notes.types';
 
 export const INITIAL_NOTES: NoteItem[] = [
   {
-    id: 'n-voice-1',
-    title: '🎙️ Manjalpur Sports School Partnership',
-    body: 'Full minutes and decisions recorded via voice meeting assistant.',
+    id: 'note-v-1600',
+    title: '🎙️ Multi-Stakeholder Meeting',
+    body: 'Executive meeting scheduled for today at 04:00 PM with project team and client. Discussion points and multi-speaker dialogue synced with calendar.',
     area: 'Work',
-    date: 'Today · 2 Nov 2026',
-    source: 'Voice Meeting (32 mins)',
+    date: 'Just now',
+    duration_seconds: 180,
+    source: 'Multi-Voice Note',
     source_type: 'voice_meeting',
     is_pinned: true,
-    transcript: 'Partner meeting regarding building wing lease, 5-year terms and athletic programs.',
+    transcript:
+      'Speaker 1 (You): Today 4 pm meeting madhe project deliverables ani client timeline finalize karu.\nSpeaker 2 (Teammate): Ho, mi presentation deck and financial metrics ready thevle ahet.\nSpeaker 3 (Client): Please ensure the deployment architecture and API security report are covered.\nSpeaker 1 (You): Sure, 4:00 PM la he sarva points cover karun sign-off gheu.',
     mom_data: {
-      summary: 'Discussed land lease terms with trustees, academic affiliation guidelines, and sports infrastructure funding roadmap.',
+      summary: 'Cross-functional review with team and client confirmed for today at 04:00 PM. Presentation deck, financial metrics, and API security architecture ready for sign-off.',
       decisions: [
-        'Agreed to 5-year lease term with 8% escalation clause.',
-        'Primary building wing reserved strictly for athletic coaching facilities.'
+        'Meeting confirmed for 04:00 PM today.',
+        'Presentation deck and financial metrics signed off by teammate.',
+        'API security architecture review added to today\'s 4 PM agenda.',
       ],
       actions: [
-        { task: 'Send revised agreement draft to legal team', assignee: 'Abhijit', due: 'Nov 5' },
-        { task: 'Finalize structural fire safety NOC with architect', assignee: 'Self', due: 'Nov 7' }
-      ]
-    }
-  },
-  {
-    id: 'n1',
-    title: 'Manjalpur academic partnership clause',
-    body: 'Clarify school entity agreement, rent clause and revised floor areas before Friday council.',
-    area: 'Work',
-    date: '28 Oct 2026',
-    source: 'Meeting · sample',
-    source_type: 'text',
-  },
-  {
-    id: 'n2',
-    title: 'Prayan asked about robots',
-    body: 'Find a beginner-friendly maker workshop and visit with him.',
-    area: 'Prayan',
-    date: '27 Oct 2026',
-    source: 'Conversation · sample',
-    source_type: 'text',
-  },
-  {
-    id: 'n3',
-    title: 'Long-run recovery',
-    body: 'Hydrate, prepare post-run protein, confirm sleep quality.',
-    area: 'Health',
-    date: '26 Oct 2026',
-    source: 'Voice note · sample',
-    source_type: 'text',
-  },
-  {
-    id: 'n4',
-    title: 'Winter family travel',
-    body: 'Check passports, visas and Pune-Delhi fare alert.',
-    area: 'Travel',
-    date: '25 Oct 2026',
-    source: 'Email · sample',
-    source_type: 'text',
+        {
+          task: 'Attend 04:00 PM Meeting Discussion',
+          assignee: 'Speaker 1 (You)',
+          due: 'Today 04:00 PM',
+        },
+        {
+          task: 'Present financial metrics deck',
+          assignee: 'Speaker 2 (Teammate)',
+          due: 'Today 04:00 PM',
+        },
+        {
+          task: 'Review API security sign-off document',
+          assignee: 'Speaker 3 (Client)',
+          due: 'Today 04:30 PM',
+        },
+      ],
+    },
   },
 ];

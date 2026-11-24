@@ -10,6 +10,34 @@ export type HealthTab =
 
 export type PersonName = 'Self' | 'Neha' | 'Prayan' | 'Sulbha' | 'Girish';
 export type TrackingSource = 'watch' | 'phone';
+export type WorkoutLevel = 'amateur' | 'advanced';
+
+export interface RaceCategory {
+  id: string;
+  name: string;
+  distance: string;
+  distanceKm: number;
+  targetTime: string;
+  description: string;
+}
+
+export interface ClinicalAuditScore {
+  score: number;
+  grade: 'Grade A+' | 'Grade A' | 'Grade B' | 'Grade C';
+  gradeColor: string;
+  statusLabel: string;
+  summary: string;
+  cardiovascularScore: number;
+  cardiovascularDetail: string;
+  cardiovascularStatus: 'Optimal' | 'Good' | 'Attention';
+  metabolicScore: number;
+  metabolicDetail: string;
+  metabolicStatus: 'Optimal' | 'Good' | 'Attention';
+  vitaminScore: number;
+  vitaminDetail: string;
+  vitaminStatus: 'Optimal' | 'Good' | 'Attention';
+  rxPrescription: string[];
+}
 
 export interface HealthGoal {
   id: string;
@@ -49,6 +77,8 @@ export interface SportsEvent {
   location?: string;
   source?: string;
   link?: string;
+  categories?: RaceCategory[];
+  selectedCategory?: string;
 }
 
 export interface JournalEntry {

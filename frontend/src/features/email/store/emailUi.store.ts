@@ -4,6 +4,7 @@ import { EmailItem, EmailTab, ProposalItem } from '../types/email.types';
 import { emailApi, EmailSummaryResponse, ConnectedEmailAccount } from '../services/email.api';
 import mockData from '../mock/email.mock.json';
 import { useCalendarStore } from '../../calendar/calendar.store';
+import { getDeviceUserId } from '../../../shared/utils/deviceUser';
 
 interface EmailUiState {
   mailTab: EmailTab;
