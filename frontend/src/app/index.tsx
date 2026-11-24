@@ -69,7 +69,7 @@ export default function Index() {
       case 'notes':
         return <NotesScreen />;
       default:
-        return ACTIVE_APP_MODE === 'notes' ? <NotesScreen /> : ACTIVE_APP_MODE === 'health' ? <HealthScreen /> : <CalendarScreen />;
+        return (ACTIVE_APP_MODE as string) === 'health' ? <HealthScreen /> : <CalendarScreen />;
     }
   };
 
