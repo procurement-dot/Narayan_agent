@@ -32,6 +32,13 @@ class NativeAudioRecorder {
           return false;
         }
 
+        // On Android 13+ (API 33+), request notification permission for the persistent recording status
+        if (typeof Platform.Version === 'number' && Platform.Version >= 33) {
+          try {
+            await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS' as any);
+          } catch (ignored) {}
+        }
+
         if (NativeModules.MeetingAudioRecorder?.startRecording) {
           const started = await NativeModules.MeetingAudioRecorder.startRecording();
           return started;

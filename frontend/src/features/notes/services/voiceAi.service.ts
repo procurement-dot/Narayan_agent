@@ -38,11 +38,12 @@ export const voiceAiService = {
     if (hasTranscript || hasAudio) {
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 20000);
+        // 90s timeout to allow full transcription and AI analysis for long (10+ min) meetings
+        const timeoutId = setTimeout(() => controller.abort(), 90000);
 
         const prompt = `You are NRYN, an executive meeting AI intelligence system.
 Analyze this spoken audio recording/transcript from a ${area} meeting with multiple participants/voices (may be in Marathi, Hindi, English, or mixed):
-${hasTranscript ? `Spoken Transcript: "${trimmedTranscript}"` : 'Please listen carefully to the attached audio recording and transcribe verbatim.'}
+${hasTranscript ? `Spoken Transcript: "${trimmedTranscript}"` : 'Please listen carefully to the attached audio recording, transcribe all spoken speech, and extract key decisions and action items.'}
 
 MULTI-SPEAKER DIARIZATION INSTRUCTIONS (SUPPORTS 2, 3, 4, 5+ UNLIMITED PARTICIPANTS):
 - Automatically detect ANY number of speakers in the room (Speaker 1, Speaker 2, Speaker 3, Speaker 4, Speaker 5, etc., or real names/roles like Rahul, Sneha, Client, Team Lead, Manager).
@@ -67,15 +68,19 @@ Respond ONLY with a valid JSON object matching this schema without any markdown 
 
         let userMessageContent: any = prompt;
         if (hasAudio) {
-          const audioUrl = audioBase64.startsWith('data:')
-            ? audioBase64
-            : `data:${mimeType || 'audio/m4a'};base64,${audioBase64}`;
+          const rawBase64 = audioBase64.includes('base64,')
+            ? audioBase64.split('base64,')[1]
+            : audioBase64;
+          const audioFormat = mimeType?.includes('wav') ? 'wav' : mimeType?.includes('mp3') ? 'mp3' : 'm4a';
 
           userMessageContent = [
             { type: 'text', text: prompt },
             {
-              type: 'image_url',
-              image_url: { url: audioUrl },
+              type: 'input_audio',
+              input_audio: {
+                data: rawBase64,
+                format: audioFormat,
+              },
             },
           ];
         }
