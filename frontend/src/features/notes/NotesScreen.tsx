@@ -168,7 +168,7 @@ const CircularProgressTrack: React.FC<CircularProgressTrackProps> = React.memo((
   }
 
   const center = size / 2;
-  const radius = center - 19;
+  const radius = center - 20;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference * (1 - progress);
 
@@ -184,13 +184,13 @@ const CircularProgressTrack: React.FC<CircularProgressTrackProps> = React.memo((
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width={size} height={size}>
-        {/* Subtle background guide ring */}
+        {/* Subtle background guide ring (Medium Bold) */}
         <Circle
           cx={center}
           cy={center}
           r={radius}
-          stroke="rgba(226, 232, 240, 0.6)"
-          strokeWidth={3.5}
+          stroke="rgba(226, 232, 240, 0.75)"
+          strokeWidth={6.8}
           fill="none"
         />
 
@@ -200,7 +200,7 @@ const CircularProgressTrack: React.FC<CircularProgressTrackProps> = React.memo((
           cy={center}
           r={radius}
           stroke={trackGlowColor}
-          strokeWidth={7}
+          strokeWidth={11}
           strokeDasharray={`${circumference} ${circumference}`}
           strokeDashoffset={strokeDashoffset}
           strokeLinecap="round"
@@ -208,13 +208,13 @@ const CircularProgressTrack: React.FC<CircularProgressTrackProps> = React.memo((
           transform={`rotate(-90 ${center} ${center})`}
         />
 
-        {/* Crisp Radiant Colored Track moving clockwise */}
+        {/* Medium Bold Radiant Colored Track moving clockwise (6.8px) */}
         <Circle
           cx={center}
           cy={center}
           r={radius}
           stroke={trackColor}
-          strokeWidth={3.5}
+          strokeWidth={6.8}
           strokeDasharray={`${circumference} ${circumference}`}
           strokeDashoffset={strokeDashoffset}
           strokeLinecap="round"
@@ -228,16 +228,16 @@ const CircularProgressTrack: React.FC<CircularProgressTrackProps> = React.memo((
             <Circle
               cx={dotX}
               cy={dotY}
-              r={6}
+              r={8}
               fill={trackGlowColor}
             />
             <Circle
               cx={dotX}
               cy={dotY}
-              r={3.5}
+              r={4.8}
               fill="#ffffff"
               stroke={trackColor}
-              strokeWidth={1.8}
+              strokeWidth={2}
             />
           </>
         )}
