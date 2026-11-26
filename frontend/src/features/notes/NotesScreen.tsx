@@ -24,6 +24,7 @@ import { audioRecorder } from './utils/audioRecorder';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DISC_SIZE = Math.min(310, SCREEN_WIDTH - 50);
+const MAX_RECORD_SECONDS = 600; // 10 minutes (10:00) fixed max meeting recording time
 
 const NOTE_TABS: { id: NotesCategory; label: string }[] = [
   { id: 'all', label: 'All Spaces' },
@@ -455,21 +456,19 @@ export const NotesScreen: React.FC = () => {
     };
   }, [isPlaying, currentDisc]);
 
-  // 🎡 Continuous Circular Progress Track Clockwise Sweep while Recording (60s per 360° lap)
+  // 🎡 Circular Progress Track Clockwise Sweep for 10-Minute Fixed Meeting Limit (0 to 360°)
   useEffect(() => {
     if (isRecording) {
       recordingTrackAnim.setValue(0);
-      const loopAnim = Animated.loop(
-        Animated.timing(recordingTrackAnim, {
-          toValue: 1,
-          duration: 60000,
-          easing: Easing.linear,
-          useNativeDriver: false,
-        })
-      );
-      loopAnim.start();
+      const sweepAnim = Animated.timing(recordingTrackAnim, {
+        toValue: 1,
+        duration: MAX_RECORD_SECONDS * 1000, // Exact 10-minute sweep (600 seconds)
+        easing: Easing.linear,
+        useNativeDriver: false,
+      });
+      sweepAnim.start();
       return () => {
-        loopAnim.stop();
+        sweepAnim.stop();
         recordingTrackAnim.setValue(0);
       };
     } else {
@@ -477,6 +476,14 @@ export const NotesScreen: React.FC = () => {
       recordingTrackAnim.setValue(0);
     }
   }, [isRecording]);
+
+  // ⏱️ Auto-Stop when reaching 10-minute fixed limit
+  useEffect(() => {
+    if (isRecording && recordSeconds >= MAX_RECORD_SECONDS) {
+      handleToggleRecord();
+      showToast('⏱️ 10 min meeting limit reached. Processing MoM...', 'info');
+    }
+  }, [isRecording, recordSeconds]);
 
   // 🃏 Cascading Domino Stagger Animation Trigger when opening Note Details
   useEffect(() => {
@@ -789,34 +796,6 @@ export const NotesScreen: React.FC = () => {
         </View>
       </View>
 
-      {/* Recording Status Live Banner (if recording) */}
-      {isRecording && (
-        <View style={styles.liveRecordBanner}>
-          <View style={[styles.redPulseDot, { opacity: liveVolume > 10 ? 1 : 0.6 }]} />
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
-              <Text style={styles.liveRecordText}>
-                RECORDING · {formatTimer(recordSeconds)}
-              </Text>
-              {/* Hardware Mic Input Level Visualizer */}
-              <View style={styles.volumeMeterRow}>
-                <View style={[styles.volDot, liveVolume > 5 && styles.volDotActive]} />
-                <View style={[styles.volDot, liveVolume > 20 && styles.volDotActive]} />
-                <View style={[styles.volDot, liveVolume > 40 && styles.volDotActive]} />
-                <View style={[styles.volDot, liveVolume > 65 && styles.volDotActive]} />
-              </View>
-            </View>
-            {liveTranscript ? (
-              <Text style={styles.liveSpeechText} numberOfLines={2}>
-                "{liveTranscript}"
-              </Text>
-            ) : (
-              <Text style={styles.liveSpeechSub}>Listening... (Far-field AGC active: speak at normal speed)</Text>
-            )}
-          </View>
-        </View>
-      )}
-
       {/* 2. ROTARY DISC WHEEL STACK (The Luxury Hero Centerpiece) */}
       <View style={styles.carouselContainer}>
         {/* Navigation Step Indicators / Arrows */}
@@ -1070,7 +1049,7 @@ export const NotesScreen: React.FC = () => {
 
                   {/* Playback / Recording Timer */}
                   <Text style={[styles.discTimerText, isRecording && styles.discTimerRecording]}>
-                    {isRecording ? `REC · ${formatTimer(recordSeconds)}` : formatTimer(playbackSeconds)}
+                    {isRecording ? `REC · ${formatTimer(recordSeconds)} / 10:00` : formatTimer(playbackSeconds)}
                   </Text>
 
                   {/* Details / MoM / Transcript '...' Button */}
@@ -1091,19 +1070,11 @@ export const NotesScreen: React.FC = () => {
 
       {/* 3. HORIZONTAL SPACES PILLS (Under Dial - Thumb Reach) */}
       <View style={styles.spacesBarContainer}>
-        {isRecording ? (
-          <View style={styles.recordingPillActiveRow}>
-            <View style={[styles.redPulseDot, { width: 8, height: 8, borderRadius: 4, marginRight: 8 }]} />
-            <Text style={styles.recordingPillActiveText}>
-              Recording in progress · Tap center to finish & create MoM
-            </Text>
-          </View>
-        ) : (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.spacesScrollContent}
-          >
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.spacesScrollContent}
+        >
             {NOTE_TABS.map((tab) => {
               const isSelected = currentCategory === tab.id;
               return (
@@ -1133,7 +1104,6 @@ export const NotesScreen: React.FC = () => {
               );
             })}
           </ScrollView>
-        )}
       </View>
 
       {/* 4. MODAL: NOTE DETAILS, AI MOM & TRANSCRIPT SHEET */}
