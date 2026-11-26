@@ -71,7 +71,15 @@ Respond ONLY with a valid JSON object matching this schema without any markdown 
           const rawBase64 = audioBase64.includes('base64,')
             ? audioBase64.split('base64,')[1]
             : audioBase64;
-          const audioFormat = mimeType?.includes('wav') ? 'wav' : mimeType?.includes('mp3') ? 'mp3' : 'm4a';
+          const audioFormat = mimeType?.includes('webm')
+            ? 'webm'
+            : mimeType?.includes('wav')
+            ? 'wav'
+            : mimeType?.includes('mp3')
+            ? 'mp3'
+            : mimeType?.includes('ogg')
+            ? 'ogg'
+            : 'm4a';
 
           userMessageContent = [
             { type: 'text', text: prompt },
@@ -109,7 +117,34 @@ Respond ONLY with a valid JSON object matching this schema without any markdown 
           if (content) {
             const jsonMatch = content.match(/\{[\s\S]*\}/);
             const cleanJson = jsonMatch ? jsonMatch[0] : content;
-            const parsed = JSON.parse(cleanJson);
+            let parsed: any = null;
+            try {
+              parsed = JSON.parse(cleanJson);
+            } catch (pErr) {
+              try {
+                // Fix unescaped control characters or line breaks in strings
+                const sanitized = cleanJson.replace(/[\u0000-\u001F]+/g, (match: string) => {
+                  if (match === '\n') return '\\n';
+                  if (match === '\r') return '\\r';
+                  if (match === '\t') return '\\t';
+                  return '';
+                });
+                parsed = JSON.parse(sanitized);
+              } catch (_) {
+                console.warn('[VoiceAiService] JSON parse recovery fallback');
+              }
+            }
+
+            if (!parsed && content && content.length > 5) {
+              const stripped = content.replace(/```json|```/g, '').trim();
+              parsed = {
+                title: `${area} Discussion`,
+                summary: stripped.slice(0, 220),
+                transcript: stripped,
+                decisions: ['Meeting discussion recorded.'],
+                actions: [{ task: `Follow up: ${area} Voice Memo`, assignee: 'Self', due: schedule.date }],
+              };
+            }
             
             const finalTranscript = parsed.transcript || trimmedTranscript || 'Meeting discussion recorded.';
             const autoSchedule = extractScheduleFromText(finalTranscript || parsed.title || '');

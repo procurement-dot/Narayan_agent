@@ -96,7 +96,15 @@ You MUST respond ONLY with a raw JSON object matching this schema without any ma
             userContent = `Here is the verbatim transcript of what was spoken in the meeting (${input.audioDurationSeconds}s):\n\n"${transcript}"\n\nAnalyze this conversation and generate the JSON summary, decisions, and action items.`;
           } else if (base64Data) {
             const cleanBase64 = base64Data.includes('base64,') ? base64Data.split('base64,')[1] : base64Data;
-            const audioFormat = input.mimeType?.includes('wav') ? 'wav' : input.mimeType?.includes('mp3') ? 'mp3' : 'm4a';
+            const audioFormat = input.mimeType?.includes('webm')
+              ? 'webm'
+              : input.mimeType?.includes('wav')
+              ? 'wav'
+              : input.mimeType?.includes('mp3')
+              ? 'mp3'
+              : input.mimeType?.includes('ogg')
+              ? 'ogg'
+              : 'm4a';
 
             userContent = [
               {
