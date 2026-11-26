@@ -128,6 +128,123 @@ const BezelTicks: React.FC<{ size: number }> = React.memo(({ size }) => {
   );
 });
 
+/**
+ * 🎡 Circular Progress Track (Clockwise Colored Sweep while Recording)
+ * Runs right along the inner perimeter of the chronograph ticks.
+ * Glides smoothly 360° clockwise from 12 o'clock in radiant fiery coral/orange,
+ * with a glowing leading bead that indicates live progression.
+ */
+interface CircularProgressTrackProps {
+  size: number;
+  isRecording: boolean;
+  progressAnim: Animated.Value;
+  liveVolume: number;
+}
+
+const CircularProgressTrack: React.FC<CircularProgressTrackProps> = React.memo(({
+  size,
+  isRecording,
+  progressAnim,
+  liveVolume,
+}) => {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    if (!isRecording) {
+      setProgress(0);
+      return;
+    }
+    const listenerId = progressAnim.addListener(({ value }) => {
+      setProgress(value);
+    });
+    return () => {
+      progressAnim.removeListener(listenerId);
+    };
+  }, [isRecording, progressAnim]);
+
+  if (!isRecording && progress === 0) {
+    return null;
+  }
+
+  const center = size / 2;
+  const radius = center - 19;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference * (1 - progress);
+
+  // Position of glowing head indicator at the leading tip
+  const angleRad = (progress * 360 - 90) * (Math.PI / 180);
+  const dotX = center + radius * Math.cos(angleRad);
+  const dotY = center + radius * Math.sin(angleRad);
+
+  const isSpeaking = liveVolume > 15;
+  const trackColor = isSpeaking ? '#ef4444' : '#f97316';
+  const trackGlowColor = isSpeaking ? 'rgba(239, 68, 68, 0.35)' : 'rgba(249, 115, 22, 0.35)';
+
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width={size} height={size}>
+        {/* Subtle background guide ring */}
+        <Circle
+          cx={center}
+          cy={center}
+          r={radius}
+          stroke="rgba(226, 232, 240, 0.6)"
+          strokeWidth={3.5}
+          fill="none"
+        />
+
+        {/* Ambient soft glow under the progressive track */}
+        <Circle
+          cx={center}
+          cy={center}
+          r={radius}
+          stroke={trackGlowColor}
+          strokeWidth={7}
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={strokeDashoffset}
+          strokeLinecap="round"
+          fill="none"
+          transform={`rotate(-90 ${center} ${center})`}
+        />
+
+        {/* Crisp Radiant Colored Track moving clockwise */}
+        <Circle
+          cx={center}
+          cy={center}
+          r={radius}
+          stroke={trackColor}
+          strokeWidth={3.5}
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={strokeDashoffset}
+          strokeLinecap="round"
+          fill="none"
+          transform={`rotate(-90 ${center} ${center})`}
+        />
+
+        {/* Glowing Head Bead / Chronograph Needle Point */}
+        {progress > 0.003 && (
+          <>
+            <Circle
+              cx={dotX}
+              cy={dotY}
+              r={6}
+              fill={trackGlowColor}
+            />
+            <Circle
+              cx={dotX}
+              cy={dotY}
+              r={3.5}
+              fill="#ffffff"
+              stroke={trackColor}
+              strokeWidth={1.8}
+            />
+          </>
+        )}
+      </Svg>
+    </View>
+  );
+});
+
 export const NotesScreen: React.FC = () => {
   const {
     currentCategory,
@@ -154,8 +271,7 @@ export const NotesScreen: React.FC = () => {
   const bezelRotDeg = useRef(0);
   const bezelRotAnim = useRef(new Animated.Value(0)).current;
   const glintAnim = useRef(new Animated.Value(0)).current; // Specular light sheen
-  const recordingSpinAnim = useRef(new Animated.Value(0)).current; // Continuous 360 spin while recording
-  const glowPulseAnim = useRef(new Animated.Value(0)).current; // Breathing glowing aura
+  const recordingTrackAnim = useRef(new Animated.Value(0)).current; // 🎡 60-second clockwise progress track sweep
   const isAnimatingRef = useRef(false);
 
   // 🃏 Cascading Domino Stagger Animation Values for Note Details Sheet
@@ -233,12 +349,6 @@ export const NotesScreen: React.FC = () => {
   const bezelRotation = bezelRotAnim.interpolate({
     inputRange: [-360, 0, 360],
     outputRange: ['-360deg', '0deg', '360deg'],
-  });
-
-  // 6b. Continuous Chronograph 360° Spin while Recording
-  const recordingSpin = recordingSpinAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
   });
 
   // 7. Stacked Disc 2 (Ascending from peeking position to hero position along the lower orbit)
@@ -345,41 +455,26 @@ export const NotesScreen: React.FC = () => {
     };
   }, [isPlaying, currentDisc]);
 
-  // 🎡 Continuous Recording Animation: 360° Mechanical Bezel Spin & Breathing Aura
+  // 🎡 Continuous Circular Progress Track Clockwise Sweep while Recording (60s per 360° lap)
   useEffect(() => {
     if (isRecording) {
-      // 1. Continuous 360° Bezel Rotation (Swiss Chronograph feel)
-      Animated.loop(
-        Animated.timing(recordingSpinAnim, {
+      recordingTrackAnim.setValue(0);
+      const loopAnim = Animated.loop(
+        Animated.timing(recordingTrackAnim, {
           toValue: 1,
-          duration: 4000,
+          duration: 60000,
           easing: Easing.linear,
-          useNativeDriver: true,
+          useNativeDriver: false,
         })
-      ).start();
-
-      // 2. Breathing Glow Aura Pulse
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(glowPulseAnim, {
-            toValue: 1,
-            duration: 950,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-          Animated.timing(glowPulseAnim, {
-            toValue: 0,
-            duration: 950,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-        ])
-      ).start();
+      );
+      loopAnim.start();
+      return () => {
+        loopAnim.stop();
+        recordingTrackAnim.setValue(0);
+      };
     } else {
-      recordingSpinAnim.stopAnimation();
-      recordingSpinAnim.setValue(0);
-      glowPulseAnim.stopAnimation();
-      glowPulseAnim.setValue(0);
+      recordingTrackAnim.stopAnimation();
+      recordingTrackAnim.setValue(0);
     }
   }, [isRecording]);
 
@@ -857,19 +952,15 @@ export const NotesScreen: React.FC = () => {
                       { rotateZ: heroRotateZ },
                     ],
                     opacity: heroOpacity,
-                    borderColor: isRecording
-                      ? (liveVolume > 15 ? '#ef4444' : '#f97316')
-                      : '#f1f5f9',
-                    borderWidth: isRecording ? 2.5 : 1,
-                    shadowColor: isRecording
-                      ? (liveVolume > 15 ? '#ef4444' : '#f97316')
-                      : '#000',
-                    shadowOpacity: isRecording ? 0.35 : 0.08,
-                    shadowRadius: isRecording ? 24 : 20,
+                    borderColor: '#f1f5f9',
+                    borderWidth: 1,
+                    shadowColor: isRecording ? '#f97316' : '#000',
+                    shadowOpacity: isRecording ? 0.16 : 0.08,
+                    shadowRadius: isRecording ? 20 : 20,
                   },
                 ]}
               >
-                {/* Rotating Chronograph Bezel Ticks (Continuous 360° spin while recording) */}
+                {/* Photorealistic Chronograph Bezel Ticks */}
                 <Animated.View
                   style={{
                     position: 'absolute',
@@ -877,37 +968,19 @@ export const NotesScreen: React.FC = () => {
                     height: DISC_SIZE,
                     alignItems: 'center',
                     justifyContent: 'center',
-                    transform: [{ rotate: isRecording ? recordingSpin : bezelRotation }],
+                    transform: [{ rotate: bezelRotation }],
                   }}
                 >
                   <BezelTicks size={DISC_SIZE} />
                 </Animated.View>
 
-                {/* Breathing Live Recording Aura / Glow Halo */}
-                {isRecording && (
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[
-                      styles.recordingGlowHalo,
-                      {
-                        borderColor: liveVolume > 15 ? '#ef4444' : '#f97316',
-                        backgroundColor: liveVolume > 15 ? 'rgba(239, 68, 68, 0.08)' : 'rgba(249, 115, 22, 0.05)',
-                        opacity: glowPulseAnim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0.45, 0.95],
-                        }),
-                        transform: [
-                          {
-                            scale: glowPulseAnim.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [0.96, 1.03],
-                            }),
-                          },
-                        ],
-                      },
-                    ]}
-                  />
-                )}
+                {/* 🎡 Circular Progress Track (Clockwise Colored Sweep while Recording) */}
+                <CircularProgressTrack
+                  size={DISC_SIZE}
+                  isRecording={isRecording}
+                  progressAnim={recordingTrackAnim}
+                  liveVolume={liveVolume}
+                />
 
                 {/* Specular Light Sheen / Glint across the Disc */}
                 <Animated.View
