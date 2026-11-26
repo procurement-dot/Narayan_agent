@@ -46,8 +46,9 @@
         "origin": false
       },
       "eas": {
-        "projectId": "a233116d-cb2e-4e20-8ef9-4df70e876adb"
+        "projectId": "08ce82e1-c7aa-4bcd-a172-dcb30646f16c"
       }
-    }
+    },
+    "owner": "nryn-health"
   }
 }
