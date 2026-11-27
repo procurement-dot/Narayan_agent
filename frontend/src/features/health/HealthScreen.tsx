@@ -1926,45 +1926,42 @@ export const HealthScreen: React.FC = () => {
           <Text style={styles.v67Title}>Health</Text>
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {/* 1. Watch Icon Button */}
           <TouchableOpacity
-            style={styles.topbarWatchPill}
-            onPress={openConnectModal}
+            style={[
+              styles.topbarIconBtn,
+              wearableStatus.connected && styles.topbarIconBtnActive,
+            ]}
+            onPress={() => {
+              setIsPhoneSensorsView(false);
+              openConnectModal();
+            }}
             activeOpacity={0.7}
+            accessibilityLabel="Smartwatch Connection"
           >
-            <View
-              style={[
-                styles.statusDot,
-                {
-                  backgroundColor: wearableStatus.connected
-                    ? '#16a34a'
-                    : trackingSource === 'phone'
-                    ? '#0284c7'
-                    : '#9ca3af',
-                },
-              ]}
-            />
-            <Text style={styles.topbarWatchText}>
-              {wearableStatus.connected
-                ? (wearableStatus.device_name || 'Garmin')
-                : trackingSource === 'phone'
-                ? '📱 Phone'
-                : 'Pair Watch'}
-            </Text>
-            {wearableStatus.connected && (
-              <Text style={styles.topbarBatteryText}>
-                {liveBleBattery !== null ? liveBleBattery : wearableStatus.battery_level}% 🔋
-              </Text>
-            )}
+            <Text style={styles.topbarIconSymbol}>⌚</Text>
+            {wearableStatus.connected && <View style={styles.topbarIconBadge} />}
           </TouchableOpacity>
 
+          {/* 2. Phone Icon Button */}
           <TouchableOpacity
-            style={styles.spacesPillBtn}
-            onPress={openDock}
+            style={[
+              styles.topbarIconBtn,
+              trackingSource === 'phone' && styles.topbarIconBtnPhoneActive,
+            ]}
+            onPress={() => {
+              setTrackingSource('phone');
+              setIsPhoneSensorsView(true);
+              openConnectModal();
+            }}
             activeOpacity={0.7}
-            accessibilityLabel="Spaces Menu"
+            accessibilityLabel="Phone Sensors Tracking"
           >
-            <Text style={styles.spacesPillText}>Spaces ▾</Text>
+            <Text style={styles.topbarIconSymbol}>📱</Text>
+            {trackingSource === 'phone' && (
+              <View style={[styles.topbarIconBadge, { backgroundColor: '#0284c7' }]} />
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -4710,6 +4707,43 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#343f39',
     letterSpacing: -0.5,
+  },
+  topbarIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8df',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 3,
+  },
+  topbarIconBtnActive: {
+    backgroundColor: '#f0fdf4',
+    borderColor: '#86efac',
+  },
+  topbarIconBtnPhoneActive: {
+    backgroundColor: '#f0f9ff',
+    borderColor: '#7dd3fc',
+  },
+  topbarIconSymbol: {
+    fontSize: 17,
+  },
+  topbarIconBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#16a34a',
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
   },
   topbarWatchPill: {
     flexDirection: 'row',
