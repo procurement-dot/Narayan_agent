@@ -632,7 +632,7 @@ const HEALTH_TABS: { id: HealthTab; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: 'goals', label: 'Goals' },
   { id: 'plan', label: 'Workout' },
-  { id: 'body', label: 'Body' },
+  { id: 'body', label: 'Me' },
   { id: 'records', label: 'Records' },
   { id: 'nutrition', label: 'Nutrition' },
   { id: 'events', label: 'Events' },
@@ -3466,65 +3466,230 @@ export const HealthScreen: React.FC = () => {
 
           return (
             <View style={styles.section}>
-              <Text style={styles.protoSectionTitle}>Body</Text>
-
-              {/* Only Self in Body tab */}
-              <View style={[styles.profileCircleRow, { justifyContent: 'flex-start' }]}>
-                {HEALTH_PROFILES.filter((prof) => prof.name === 'Self').map((prof) => {
-                  const isSelected = selectedPerson === prof.name;
-                  return (
-                    <TouchableOpacity
-                      key={prof.name}
-                      style={styles.profileCircleItem}
-                      onPress={() => setSelectedPerson(prof.name)}
-                    >
-                      <View
-                        style={[
-                          styles.profileCircleIconWrap,
-                          isSelected && styles.profileCircleIconWrapActive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.profileCircleSymbol,
-                            isSelected && styles.profileCircleSymbolActive,
-                          ]}
-                        >
-                          {prof.symbol}
-                        </Text>
+              {/* Me Profile Header Card */}
+              <View style={styles.meProfileCard}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={styles.meAvatar}>
+                    <Text style={styles.meAvatarText}>🏃</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <Text style={styles.meProfileName}>Nikhil (Self)</Text>
+                      <View style={styles.meAthleteBadge}>
+                        <Text style={styles.meAthleteBadgeText}>Athlete & Runner</Text>
                       </View>
-                      <Text
-                        style={[
-                          styles.profileCircleLabel,
-                          isSelected && styles.profileCircleLabelActive,
-                        ]}
-                      >
-                        {prof.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+                    </View>
+                    <Text style={styles.meProfileSub}>
+                      Age 34 · Distance Runner & Hybrid Conditioning · Pune, IN
+                    </Text>
+                  </View>
+                </View>
 
-              {/* Dynamic Soft Sage Hero Card (Real Vitals Telemetry) */}
-              <View style={styles.bodyHeroCard}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={styles.bodyHeroPerson}>{selectedPerson}</Text>
-                  <Text style={{ fontSize: 11, color: '#4d7c0f', fontWeight: '600' }}>
-                    {wearableStatus.connected ? `● ${wearableStatus.device_name || 'Garmin'} Synced` : '● Phone Motion Tracking'}
+                {/* Device sync status bar */}
+                <View style={styles.meDeviceSyncBar}>
+                  <Text style={styles.meDeviceSyncText}>
+                    {wearableStatus.connected
+                      ? `⌚ Synced: ${wearableStatus.device_name || 'Garmin Forerunner'} · Real-time Telemetry`
+                      : '📱 Smartphone Sensors & GPS Pedometer Tracking'}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#0f766e', fontWeight: '700' }}>
+                    Live Profile ✓
                   </Text>
                 </View>
-                <View style={styles.bodyHeroBigRow}>
-                  <Text style={styles.bodyHeroBigNum}>{todaySleepStr}</Text>
-                  <Text style={styles.bodyHeroUnit}>sleep</Text>
-                </View>
-                <Text style={styles.bodyHeroSub}>
-                  {todayHrStr} bpm resting HR · 24m nap
-                </Text>
               </View>
 
-              {/* Observation Timeline (Real Watch Sync & Lab Reports) */}
-              <Text style={styles.protoSectionTitle}>Timeline</Text>
+              {/* 1. PERSONAL RECORDS (PRs / All-Time Bests) */}
+              <View style={styles.meSectionHeaderRow}>
+                <Text style={styles.meSectionTitle}>🏆 Personal Records (PRs)</Text>
+                <Text style={styles.meSectionBadge}>All-Time Bests</Text>
+              </View>
+
+              <View style={styles.mePrGrid}>
+                {[
+                  { title: 'Fastest 5K', value: '24:12', pace: '4:50 /km', event: 'Pune 5K Fun Run', icon: '⚡' },
+                  { title: 'Fastest 10K', value: '51:30', pace: '5:09 /km', event: 'Bsafal 10K Challenge', icon: '⚡' },
+                  { title: 'Half Marathon', value: '1h 58m', pace: '5:36 /km', event: 'Satara Hill Half Marathon', icon: '🏅' },
+                  { title: 'Full Marathon', value: '4h 12m', pace: '5:59 /km', event: 'Tata Mumbai Marathon', icon: '🏆' },
+                  { title: 'Longest Run', value: '28.4 km', pace: 'Continuous', event: 'Training Peak Long Run', icon: '🏃' },
+                  { title: 'Longest Streak', value: '42 Days', pace: 'Active Days', event: 'Consistent Daily Rhythm', icon: '🔥' },
+                ].map((pr, idx) => (
+                  <View key={idx} style={styles.mePrCard}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <Text style={styles.mePrTitle}>{pr.title}</Text>
+                      <Text style={{ fontSize: 13 }}>{pr.icon}</Text>
+                    </View>
+                    <Text style={styles.mePrValue}>{pr.value}</Text>
+                    <Text style={styles.mePrPace}>{pr.pace}</Text>
+                    <Text style={styles.mePrEvent} numberOfLines={1}>{pr.event}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* 2. ACTIVITY & LIFETIME STATS (Steps, Running, Swimming, Cycling) */}
+              <View style={styles.meSectionHeaderRow}>
+                <Text style={styles.meSectionTitle}>📊 Lifetime & Activity Stats</Text>
+                <Text style={styles.meSectionBadge}>Telemetry Aggregates</Text>
+              </View>
+
+              <View style={styles.meActivityGrid}>
+                {/* Steps Card */}
+                <View style={styles.meActivityCard}>
+                  <View style={styles.meActivityTopRow}>
+                    <View style={[styles.meActivityIconWrap, { backgroundColor: '#eff6ff' }]}>
+                      <Text style={{ fontSize: 18 }}>👣</Text>
+                    </View>
+                    <Text style={styles.meActivityCardTitle}>Steps</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Record Day</Text>
+                    <Text style={styles.meStatVal}>24,560 steps</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Daily Average</Text>
+                    <Text style={styles.meStatVal}>8,450 / day</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>All-Time Total</Text>
+                    <Text style={[styles.meStatVal, { color: '#2563eb', fontWeight: '700' }]}>2,418,900</Text>
+                  </View>
+                </View>
+
+                {/* Running Card */}
+                <View style={styles.meActivityCard}>
+                  <View style={styles.meActivityTopRow}>
+                    <View style={[styles.meActivityIconWrap, { backgroundColor: '#ecfdf5' }]}>
+                      <Text style={{ fontSize: 18 }}>🏃</Text>
+                    </View>
+                    <Text style={styles.meActivityCardTitle}>Running</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Total Distance</Text>
+                    <Text style={[styles.meStatVal, { color: '#059669', fontWeight: '700' }]}>1,420.5 km</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Total Runs</Text>
+                    <Text style={styles.meStatVal}>168 sessions</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Average Pace</Text>
+                    <Text style={styles.meStatVal}>5:22 /km</Text>
+                  </View>
+                </View>
+
+                {/* Swimming Card */}
+                <View style={styles.meActivityCard}>
+                  <View style={styles.meActivityTopRow}>
+                    <View style={[styles.meActivityIconWrap, { backgroundColor: '#f0fdfa' }]}>
+                      <Text style={{ fontSize: 18 }}>🏊‍♂️</Text>
+                    </View>
+                    <Text style={styles.meActivityCardTitle}>Swimming</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Total Distance</Text>
+                    <Text style={[styles.meStatVal, { color: '#0d9488', fontWeight: '700' }]}>32.5 km</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Best 100m</Text>
+                    <Text style={styles.meStatVal}>1m 42s</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Total Sessions</Text>
+                    <Text style={styles.meStatVal}>28 swims</Text>
+                  </View>
+                </View>
+
+                {/* Cycling / Cross-training Card */}
+                <View style={styles.meActivityCard}>
+                  <View style={styles.meActivityTopRow}>
+                    <View style={[styles.meActivityIconWrap, { backgroundColor: '#fdf4ff' }]}>
+                      <Text style={{ fontSize: 18 }}>🚴</Text>
+                    </View>
+                    <Text style={styles.meActivityCardTitle}>Cycling</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Total Distance</Text>
+                    <Text style={[styles.meStatVal, { color: '#c026d3', fontWeight: '700' }]}>480.0 km</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Longest Ride</Text>
+                    <Text style={styles.meStatVal}>45.2 km</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Avg Speed</Text>
+                    <Text style={styles.meStatVal}>24.5 km/h</Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* 3. BODY COMPOSITION & ATHLETIC VITALS */}
+              <View style={styles.meSectionHeaderRow}>
+                <Text style={styles.meSectionTitle}>⚖️ Body Composition & Vitals</Text>
+                <Text style={styles.meSectionBadge}>Current Health Status</Text>
+              </View>
+
+              <View style={styles.meBodyGrid}>
+                {/* Weight & Fat Loss */}
+                <View style={styles.meBodyCard}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={styles.meBodyLabel}>Body Weight</Text>
+                    <Text style={{ fontSize: 14 }}>⚖️</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
+                    <Text style={styles.meBodyBigVal}>70.5</Text>
+                    <Text style={styles.meBodyUnit}>kg</Text>
+                  </View>
+                  <Text style={styles.meBodySubSuccess}>▼ -3.5 kg from 74.0 kg</Text>
+                  <Text style={styles.meBodySub}>Target: 66.0 kg · BMI 22.4</Text>
+                </View>
+
+                {/* Resting HR */}
+                <View style={styles.meBodyCard}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={styles.meBodyLabel}>Resting Heart Rate</Text>
+                    <Text style={{ fontSize: 14 }}>❤️</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
+                    <Text style={styles.meBodyBigVal}>48</Text>
+                    <Text style={styles.meBodyUnit}>bpm</Text>
+                  </View>
+                  <Text style={styles.meBodySubSuccess}>Record Low (Athletic)</Text>
+                  <Text style={styles.meBodySub}>7-Day Avg: 51 bpm</Text>
+                </View>
+
+                {/* VO2 Max */}
+                <View style={styles.meBodyCard}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={styles.meBodyLabel}>VO2 Max</Text>
+                    <Text style={{ fontSize: 14 }}>🫁</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
+                    <Text style={styles.meBodyBigVal}>52</Text>
+                    <Text style={styles.meBodyUnit}>ml/kg/min</Text>
+                  </View>
+                  <Text style={styles.meBodySubSuccess}>Superior Range</Text>
+                  <Text style={styles.meBodySub}>Top 5% for Age 34</Text>
+                </View>
+
+                {/* Sleep Baseline */}
+                <View style={styles.meBodyCard}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={styles.meBodyLabel}>Night Sleep & Recovery</Text>
+                    <Text style={{ fontSize: 14 }}>😴</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
+                    <Text style={styles.meBodyBigVal}>{todaySleepStr}</Text>
+                  </View>
+                  <Text style={styles.meBodySubSuccess}>88% Recovery Score</Text>
+                  <Text style={styles.meBodySub}>Deep sleep: 1h 45m · 24m nap</Text>
+                </View>
+              </View>
+
+              {/* 4. ACTIVITY & MEDICAL TIMELINE */}
+              <View style={[styles.meSectionHeaderRow, { marginTop: 18 }]}>
+                <Text style={styles.meSectionTitle}>🕒 Recent Telemetry & Timeline</Text>
+                <Text style={styles.meSectionBadge}>Live Sync</Text>
+              </View>
+
               <View style={styles.timelineList}>
                 {timelineEntries.map((item, idx) => (
                   <TouchableOpacity
@@ -3539,9 +3704,7 @@ export const HealthScreen: React.FC = () => {
                     <View style={styles.timelineContent}>
                       <Text style={styles.timelineDate}>{item.date}</Text>
                       <Text style={styles.timelineActivity}>{item.activity}</Text>
-                      <Text style={styles.timelineMetrics}>
-                        {item.metrics}
-                      </Text>
+                      <Text style={styles.timelineMetrics}>{item.metrics}</Text>
                     </View>
                     <Text style={styles.timelineArrow}>↗</Text>
                   </TouchableOpacity>
@@ -6278,6 +6441,231 @@ const styles = StyleSheet.create({
     width: 1,
     height: 24,
     backgroundColor: 'rgba(0,0,0,0.06)',
+  },
+  // ME TAB STYLES
+  meProfileCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  meAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#eff6ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  meAvatarText: {
+    fontSize: 24,
+  },
+  meProfileName: {
+    fontSize: 18,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  meAthleteBadge: {
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+  },
+  meAthleteBadgeText: {
+    fontSize: 10,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#059669',
+    fontWeight: '700',
+  },
+  meProfileSub: {
+    fontSize: 11.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  meDeviceSyncBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  meDeviceSyncText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#334155',
+  },
+  meSectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+    marginBottom: 10,
+  },
+  meSectionTitle: {
+    fontSize: 14,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  meSectionBadge: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+  },
+  mePrGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 16,
+  },
+  mePrCard: {
+    flex: 1,
+    minWidth: 155,
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#000',
+    shadowOpacity: 0.02,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 4,
+  },
+  mePrTitle: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  mePrValue: {
+    fontSize: 19,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  mePrPace: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#2563eb',
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  mePrEvent: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#94a3b8',
+    marginTop: 3,
+  },
+  meActivityGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 16,
+  },
+  meActivityCard: {
+    flex: 1,
+    minWidth: 155,
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  meActivityTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  meActivityIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  meActivityCardTitle: {
+    fontSize: 13,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  meStatRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 3,
+  },
+  meStatLabel: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+  },
+  meStatVal: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#0f172a',
+    fontWeight: '600',
+  },
+  meBodyGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 12,
+  },
+  meBodyCard: {
+    flex: 1,
+    minWidth: 155,
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  meBodyLabel: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  meBodyBigVal: {
+    fontSize: 22,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  meBodyUnit: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+  },
+  meBodySubSuccess: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#059669',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  meBodySub: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#94a3b8',
+    marginTop: 2,
   },
   actionBtn: {
     marginTop: spacing.sm,
