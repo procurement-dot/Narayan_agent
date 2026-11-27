@@ -2023,18 +2023,14 @@ export const HealthScreen: React.FC = () => {
                 activeOpacity={0.7}
               >
                 <View style={{ flex: 1, paddingRight: 6 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <Text style={styles.protocolKicker}>TODAY'S ALL-IN-ONE PROTOCOL</Text>
-                    <View style={styles.aiTagBadge}>
-                      <Text style={styles.aiTagBadgeText}>✦ AI Holistic</Text>
-                    </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text style={styles.protocolMainTitle}>Today's Routine</Text>
                     <View style={styles.protocolCountTag}>
                       <Text style={styles.protocolCountTagText}>
                         {Object.keys(completedProtocolItems).length}/{dailyProtocolItems.length} Done
                       </Text>
                     </View>
                   </View>
-                  <Text style={styles.protocolMainTitle}>Daily Health & Routine Checklist</Text>
                   {!isDailyProtocolExpanded && (
                     <Text style={styles.protocolCollapsedPreviewText} numberOfLines={1}>
                       💧 {(todayWaterMl / 1000).toFixed(1)}L · 👟 {vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '6,000'} steps · ⚡ 55m active · Tap to view schedule
@@ -2042,55 +2038,16 @@ export const HealthScreen: React.FC = () => {
                   )}
                 </View>
 
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <TouchableOpacity
-                    style={styles.protocolSyncBtn}
-                    onPress={(e) => {
-                      e.stopPropagation?.();
-                      const todayWorkout = plan.find((s) => s.status === 'today');
-                      syncWorkoutToCalendar(todayWorkout?.id || 'w-today');
-                      showToast('Full Daily Protocol synchronized to Calendar!', 'success');
-                    }}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.protocolSyncBtnText}>+ Sync Day</Text>
-                  </TouchableOpacity>
-
-                  <View style={[styles.protocolTogglePill, isDailyProtocolExpanded && styles.protocolTogglePillActive]}>
-                    <Text style={[styles.protocolTogglePillText, isDailyProtocolExpanded && styles.protocolTogglePillTextActive]}>
-                      {isDailyProtocolExpanded ? 'Hide ▴' : 'View (10) ▾'}
-                    </Text>
-                  </View>
+                <View style={[styles.protocolTogglePill, isDailyProtocolExpanded && styles.protocolTogglePillActive]}>
+                  <Text style={[styles.protocolTogglePillText, isDailyProtocolExpanded && styles.protocolTogglePillTextActive]}>
+                    {isDailyProtocolExpanded ? 'Hide ▴' : `View (${dailyProtocolItems.length}) ▾`}
+                  </Text>
                 </View>
               </TouchableOpacity>
 
-              {/* Collapsible Protocol Body (Rollover, Filter, 10 Items) - Hidden by default to save space */}
+              {/* Collapsible Protocol Body (Filter, 10 Items) - Hidden by default to save space */}
               {isDailyProtocolExpanded && (
                 <View style={{ marginTop: 8 }}>
-                  {/* Collapsible Smart Meal Rollover Bar (Compact & Hidden by default) */}
-                  <TouchableOpacity
-                    style={styles.protocolRolloverBar}
-                    onPress={() => setIsRolloverExpanded(!isRolloverExpanded)}
-                    activeOpacity={0.7}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                      <Text style={{ fontSize: 11 }}>⚡</Text>
-                      <Text style={styles.protocolRolloverTitle}>
-                        Meal Snapshot Rollover: +14g Protein added to Lunch
-                      </Text>
-                    </View>
-                    <Text style={styles.protocolRolloverToggle}>
-                      {isRolloverExpanded ? 'Hide ▴' : 'Details ▾'}
-                    </Text>
-                  </TouchableOpacity>
-                  {isRolloverExpanded && (
-                    <View style={styles.protocolRolloverExpandedBox}>
-                      <Text style={styles.protocolRolloverExpandedText}>
-                        Breakfast snapshot detected 14g protein intake (target: 28g). The remaining 14g deficit was automatically balanced into your 01:00 PM Lunch menu and synced to Calendar.
-                      </Text>
-                    </View>
-                  )}
-
                   {/* Compact Category Filter Tabs */}
                   <View style={styles.protocolFilterRow}>
                     {[
@@ -2126,7 +2083,7 @@ export const HealthScreen: React.FC = () => {
                             onPress={() => toggleProtocolItem(item.id)}
                             activeOpacity={0.7}
                           >
-                            {/* Row 1: Checkbox, Time, Icon, Title & Tag */}
+                            {/* Checkbox, Time, Icon, Full Title & Tag */}
                             <View style={styles.protocolItemHeaderRow}>
                               <TouchableOpacity
                                 style={[styles.protocolCompactCheck, isDone && styles.protocolCompactCheckDone]}
@@ -2150,7 +2107,6 @@ export const HealthScreen: React.FC = () => {
                                   isDone && styles.protocolTitleStrikethrough,
                                   { flex: 1 },
                                 ]}
-                                numberOfLines={1}
                               >
                                 {item.title}
                               </Text>
@@ -2162,19 +2118,6 @@ export const HealthScreen: React.FC = () => {
                                   </Text>
                                 </View>
                               ) : null}
-                            </View>
-
-                            {/* Row 2: Full width direct action guidance */}
-                            <View style={styles.protocolItemDetailRow}>
-                              <Text
-                                style={[
-                                  styles.protocolDirectActionText,
-                                  isDone && styles.protocolActionStrikethrough,
-                                ]}
-                                numberOfLines={3}
-                              >
-                                {item.detail}
-                              </Text>
                             </View>
                           </TouchableOpacity>
                         </View>
