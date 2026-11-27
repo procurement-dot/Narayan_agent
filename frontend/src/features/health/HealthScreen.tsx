@@ -2067,78 +2067,9 @@ export const HealthScreen: React.FC = () => {
                 </View>
               </TouchableOpacity>
 
-              {/* Collapsible Protocol Body (Vitals, Rollover, Filter, 10 Items) - Hidden by default to save space */}
+              {/* Collapsible Protocol Body (Rollover, Filter, 10 Items) - Hidden by default to save space */}
               {isDailyProtocolExpanded && (
                 <View style={{ marginTop: 8 }}>
-                  {/* 2x2 Stat Cards Grid (Night Sleep & Resting HR Card Style) */}
-                  <View style={styles.protocolStatGrid}>
-                    {/* Pair 1: Water & Daily Steps */}
-                    <View style={styles.protocolStatPair}>
-                      {/* Water Hydration Card */}
-                      <View style={styles.protocolStatBox}>
-                        <View style={styles.protocolStatHeaderRow}>
-                          <Text style={styles.protocolStatLabel}>💧 WATER</Text>
-                          <TouchableOpacity
-                            style={styles.protocolWaterAddBtn}
-                            onPress={() => handleAddWater(250)}
-                            activeOpacity={0.7}
-                          >
-                            <Text style={styles.protocolWaterAddBtnText}>+250ml</Text>
-                          </TouchableOpacity>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                          <Text style={styles.protocolStatVal}>{(todayWaterMl / 1000).toFixed(1)}</Text>
-                          <Text style={styles.protocolStatUnit}> / 3.0 L</Text>
-                        </View>
-                        <Text style={styles.protocolStatSub}>
-                          {todayWaterMl >= 3000
-                            ? 'Goal met · Well hydrated'
-                            : `${((3000 - todayWaterMl) / 1000).toFixed(1)}L left to 3.0L goal`}
-                        </Text>
-                      </View>
-
-                      {/* Daily Steps Card */}
-                      <View style={styles.protocolStatBox}>
-                        <Text style={styles.protocolStatLabel}>👣 DAILY STEPS</Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                          <Text style={styles.protocolStatVal}>
-                            {vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '6,000'}
-                          </Text>
-                          <Text style={styles.protocolStatUnit}> steps</Text>
-                        </View>
-                        <Text style={styles.protocolStatSub}>
-                          {wearableStatus.connected
-                            ? `${wearableStatus.device_name || 'Garmin'} Synced`
-                            : 'Target 10,000 · Motion Track'}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {/* Pair 2: Active Time & Night Rest */}
-                    <View style={styles.protocolStatPair}>
-                      {/* Active Time Card */}
-                      <View style={styles.protocolStatBox}>
-                        <Text style={styles.protocolStatLabel}>⚡ ACTIVE TIME</Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                          <Text style={styles.protocolStatVal}>55</Text>
-                          <Text style={styles.protocolStatUnit}> min</Text>
-                        </View>
-                        <Text style={styles.protocolStatSub}>Zone 2 Cardio & Walking</Text>
-                      </View>
-
-                      {/* Night Rest Card */}
-                      <View style={styles.protocolStatBox}>
-                        <Text style={styles.protocolStatLabel}>😴 NIGHT REST</Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                          <Text style={styles.protocolStatVal}>
-                            {formatSleepDuration(vitals.sleep_duration_minutes > 0 ? vitals.sleep_duration_minutes : 465)}
-                          </Text>
-                        </View>
-                        <Text style={styles.protocolStatSub}>Optimal Slow-Wave Sleep</Text>
-                      </View>
-                    </View>
-                  </View>
-
                   {/* Collapsible Smart Meal Rollover Bar (Compact & Hidden by default) */}
                   <TouchableOpacity
                     style={styles.protocolRolloverBar}
@@ -2266,45 +2197,92 @@ export const HealthScreen: React.FC = () => {
               )}
             </View>
 
-            {/* 2. Side-by-Side White Stat Pair (Real Watch Telemetry) */}
-            <View style={styles.n69StatPair}>
-              {/* Left: Night sleep */}
-              <View style={styles.n69StatBox}>
-                <Text style={styles.n69StatLabel}>Night sleep</Text>
-                <Text style={styles.n69StatVal}>
-                  {formatSleepDuration(vitals.sleep_duration_minutes > 0 ? vitals.sleep_duration_minutes : 445)}
-                </Text>
-                <Text style={styles.n69StatSub}>
-                  {wearableStatus.connected
-                    ? `${wearableStatus.device_name || 'Garmin'} Synced`
-                    : trackingSource === 'phone'
-                    ? 'Phone Motion Tracking'
-                    : 'Garmin Sleep Tracking'}
-                </Text>
+            {/* 2. 2x2 Unified Vitals Stat Grid (Water, Steps, HR, Night Sleep) */}
+            <View style={styles.protocolStatGrid}>
+              {/* Pair 1: Water & Daily Steps */}
+              <View style={styles.protocolStatPair}>
+                {/* Water Hydration Card */}
+                <View style={styles.protocolStatBox}>
+                  <View style={styles.protocolStatHeaderRow}>
+                    <Text style={styles.protocolStatLabel}>💧 WATER</Text>
+                    <TouchableOpacity
+                      style={styles.protocolWaterAddBtn}
+                      onPress={() => handleAddWater(250)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.protocolWaterAddBtnText}>+250ml</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                    <Text style={styles.protocolStatVal}>{(todayWaterMl / 1000).toFixed(1)}</Text>
+                    <Text style={styles.protocolStatUnit}> / 3.0 L</Text>
+                  </View>
+                  <Text style={styles.protocolStatSub}>
+                    {todayWaterMl >= 3000
+                      ? 'Goal met · Well hydrated'
+                      : `${((3000 - todayWaterMl) / 1000).toFixed(1)}L left to 3.0L goal`}
+                  </Text>
+                </View>
+
+                {/* Daily Steps Card */}
+                <View style={styles.protocolStatBox}>
+                  <Text style={styles.protocolStatLabel}>👣 DAILY STEPS</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                    <Text style={styles.protocolStatVal}>
+                      {vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '6,000'}
+                    </Text>
+                    <Text style={styles.protocolStatUnit}> steps</Text>
+                  </View>
+                  <Text style={styles.protocolStatSub}>
+                    {wearableStatus.connected
+                      ? `${wearableStatus.device_name || 'Garmin'} Synced`
+                      : 'Target 10,000 · Motion Track'}
+                  </Text>
+                </View>
               </View>
 
-              {/* Right: Resting HR */}
-              <View style={styles.n69StatBox}>
-                <Text style={styles.n69StatLabel}>Resting HR</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                  <Text style={styles.n69StatVal}>
+              {/* Pair 2: Resting HR & Night Sleep */}
+              <View style={styles.protocolStatPair}>
+                {/* Resting HR Card */}
+                <View style={styles.protocolStatBox}>
+                  <Text style={styles.protocolStatLabel}>❤️ RESTING HR</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                    <Text style={styles.protocolStatVal}>
+                      {liveBleBpm !== null
+                        ? liveBleBpm
+                        : vitals.resting_hr > 0
+                        ? vitals.resting_hr
+                        : 71}
+                    </Text>
+                    <Text style={styles.protocolStatUnit}> bpm</Text>
+                  </View>
+                  <Text style={styles.protocolStatSub}>
                     {liveBleBpm !== null
-                      ? liveBleBpm
-                      : vitals.resting_hr > 0
-                      ? vitals.resting_hr
-                      : 52}
+                      ? 'Live Wrist BLE · Venu 2 Plus'
+                      : wearableStatus.connected
+                      ? `${wearableStatus.device_name || 'Garmin'} Synced`
+                      : trackingSource === 'phone'
+                      ? 'Camera PPG Meter · Phone'
+                      : 'Wrist Pulse Sensor'}
                   </Text>
-                  <Text style={styles.n69StatUnit}> bpm</Text>
                 </View>
-                <Text style={styles.n69StatSub}>
-                  {liveBleBpm !== null
-                    ? 'Live Wrist BLE · Venu 2 Plus'
-                    : wearableStatus.connected
-                    ? `${wearableStatus.device_name || 'Garmin'} Synced`
-                    : trackingSource === 'phone'
-                    ? 'Camera PPG Meter · Phone'
-                    : 'Wrist Pulse Sensor'}
-                </Text>
+
+                {/* Night Sleep Card */}
+                <View style={styles.protocolStatBox}>
+                  <Text style={styles.protocolStatLabel}>😴 NIGHT SLEEP</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                    <Text style={styles.protocolStatVal}>
+                      {formatSleepDuration(vitals.sleep_duration_minutes > 0 ? vitals.sleep_duration_minutes : 445)}
+                    </Text>
+                  </View>
+                  <Text style={styles.protocolStatSub}>
+                    {wearableStatus.connected
+                      ? `${wearableStatus.device_name || 'Garmin'} Synced`
+                      : trackingSource === 'phone'
+                      ? 'Phone Motion Tracking'
+                      : 'Garmin Sleep Tracking'}
+                  </Text>
+                </View>
               </View>
             </View>
 
