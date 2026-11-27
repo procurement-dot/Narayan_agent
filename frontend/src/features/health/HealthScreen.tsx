@@ -776,14 +776,323 @@ export const HealthScreen: React.FC = () => {
     const workoutName = todaySession?.workout || (workoutLevel === 'advanced' ? 'Interval Cadence Building (6 km)' : 'Easy Aerobic Base Run (4 km)');
     const workoutTag = workoutLevel === 'advanced' ? 'Zone 2 · Cadence 176' : 'Easy Pace · 4 km';
 
+    if (selectedPerson === 'Sulbha') {
+      return [
+        {
+          id: 'morning_water',
+          time: '06:30 AM',
+          icon: '🍵',
+          category: 'nutrition' as const,
+          title: 'Warm Methi (मेथी) Water (500 ml)',
+          tag: 'Fasting Sugar Control',
+          detail: 'Soaked fenugreek seeds water on empty stomach to stabilize fasting blood glucose',
+        },
+        {
+          id: 'morning_walk',
+          time: '07:15 AM',
+          icon: '🚶',
+          category: 'exercise' as const,
+          title: '30-Min Gentle Morning Park Walk',
+          tag: 'Senior Joint Health',
+          detail: 'Low-impact aerobic walking on flat track to improve insulin sensitivity',
+        },
+        {
+          id: 'clinical_breakfast',
+          time: '08:30 AM',
+          icon: '🥗',
+          category: 'nutrition' as const,
+          title: 'Breakfast: Ragi / Oats Idli + Mint Chutney & Milk',
+          tag: 'Low GI · High Calcium',
+          detail: 'Ragi or Moong Chilla rich in calcium for bone density and slow glucose release',
+        },
+        {
+          id: 'supplements',
+          time: '09:00 AM',
+          icon: '💊',
+          category: 'nutrition' as const,
+          title: 'Vitamins: Calcium + D3 & BP Check',
+          tag: 'Prescription ℞',
+          detail: 'Vitamin D3 & Calcium supplement for lumbar osteopenia management',
+        },
+        {
+          id: 'clinical_lunch',
+          time: '01:00 PM',
+          icon: '🍛',
+          category: 'nutrition' as const,
+          title: 'Lunch: 2 Jowar Bhakri, Methi Sabzi, Moong Dal & Taak',
+          tag: 'Diabetic Thali · 460 kcal',
+          detail: '2 Jowar Bhakri, bitter-gourd/methi leafy sabzi, yellow dal, salad & fresh buttermilk (No white rice)',
+        },
+        {
+          id: 'afternoon_tea',
+          time: '04:00 PM',
+          icon: '🍵',
+          category: 'nutrition' as const,
+          title: 'Evening Snack: Cinnamon Herbal Brew + 4 Almonds & Walnuts',
+          tag: 'Insulin Sensitivity',
+          detail: 'Cinnamon infused warm brew with soaked nuts to prevent evening hypoglycemia',
+        },
+        {
+          id: 'evening_stretch',
+          time: '06:30 PM',
+          icon: '🧘',
+          category: 'recovery' as const,
+          title: 'Light Senior Stretches & Anulom Vilom',
+          tag: '15 min Relax',
+          detail: 'Gentle pranayama for BP relaxation and joint mobility',
+        },
+        {
+          id: 'recovery_dinner',
+          time: '08:00 PM',
+          icon: '🍲',
+          category: 'nutrition' as const,
+          title: 'Dinner: 1 Jowar Bhakri / Moong Khichdi + Dudhi Sabzi',
+          tag: 'Low Sodium · 380 kcal',
+          detail: 'Warm moong dal vegetable khichdi or 1 bhakri with bottle gourd sabzi, low salt',
+        },
+        {
+          id: 'sleep_winddown',
+          time: '10:00 PM',
+          icon: '😴',
+          category: 'recovery' as const,
+          title: 'Sleep Wind-Down & Blood Pressure Log',
+          tag: 'Target 7.5h Sleep',
+          detail: 'Calm herbal chamomile or warm turmeric milk (no sugar) for restorative sleep',
+        },
+      ];
+    }
+
+    if (selectedPerson === 'Girish') {
+      return [
+        {
+          id: 'morning_water',
+          time: '06:30 AM',
+          icon: '🧄',
+          category: 'nutrition' as const,
+          title: 'Warm Lemon Garlic Water (500 ml)',
+          tag: 'Vascular Nitric Oxide',
+          detail: 'Warm water with crushed garlic clove & lemon to support healthy endothelial dilation',
+        },
+        {
+          id: 'morning_walk',
+          time: '07:15 AM',
+          icon: '🚶',
+          category: 'exercise' as const,
+          title: '40-Min Brisk Aerobic Heart Walk',
+          tag: 'Cardio Zone 1-2',
+          detail: 'Steady cardiovascular walking to stimulate HDL cholesterol production',
+        },
+        {
+          id: 'clinical_breakfast',
+          time: '08:30 AM',
+          icon: '🥣',
+          category: 'nutrition' as const,
+          title: 'Breakfast: Oats Upma + Pomegranate & Flaxseeds',
+          tag: 'Omega-3 · Zero Cholesterol',
+          detail: 'Beta-glucan oats with 1 tbsp roasted flaxseed powder to reduce circulating LDL',
+        },
+        {
+          id: 'supplements',
+          time: '09:00 AM',
+          icon: '💊',
+          category: 'nutrition' as const,
+          title: 'Daily Omega-3 & Multivitamin',
+          tag: 'Cardio Care ℞',
+          detail: 'Heart-healthy omega-3 fatty acids and CoQ10 antioxidant support',
+        },
+        {
+          id: 'clinical_lunch',
+          time: '01:00 PM',
+          icon: '🍛',
+          category: 'nutrition' as const,
+          title: 'Lunch: 2 Multigrain Roti, Sprout Dal, Bhindi & Taak',
+          tag: 'Low Oil · 480 kcal',
+          detail: 'Multigrain rotis, green sprout dal, steamed bhindi (okra) with minimal cold-pressed oil & salad',
+        },
+        {
+          id: 'afternoon_tea',
+          time: '04:00 PM',
+          icon: '🍵',
+          category: 'nutrition' as const,
+          title: 'Evening Snack: Green Tea + Roasted Flaxseeds & Chana',
+          tag: 'Heart Antioxidants',
+          detail: 'EGCG-rich green tea with roasted chana for lipid oxidation defense',
+        },
+        {
+          id: 'evening_pranayama',
+          time: '06:30 PM',
+          icon: '🧘',
+          category: 'recovery' as const,
+          title: 'Deep Diaphragmatic Breathing & Shavasana',
+          tag: 'Vagal Tone Reset',
+          detail: 'Slow parasympathetic breathing to reduce resting pulse and vascular resistance',
+        },
+        {
+          id: 'recovery_dinner',
+          time: '08:00 PM',
+          icon: '🍲',
+          category: 'nutrition' as const,
+          title: 'Dinner: 2 Phulkas + Lauki Dal & Warm Tomato Soup',
+          tag: 'Light Cardiac Dinner',
+          detail: 'Zero trans-fat light phulkas with yellow dal and fresh boiled vegetable soup',
+        },
+        {
+          id: 'sleep_winddown',
+          time: '10:00 PM',
+          icon: '😴',
+          category: 'recovery' as const,
+          title: 'Restful Sleep & Resting Heart Rate Check',
+          tag: 'Target 7.5h Sleep',
+          detail: 'Cool bedroom, relaxed heart rate monitor check before 8h sleep',
+        },
+      ];
+    }
+
+    if (selectedPerson === 'Neha') {
+      return [
+        {
+          id: 'morning_water',
+          time: '06:30 AM',
+          icon: '💧',
+          category: 'nutrition' as const,
+          title: 'Warm Lemon Water + 5 Soaked Almonds & Raisins',
+          tag: 'Iron & Metabolism',
+          detail: 'Bioavailable iron and micronutrient hydration to support thyroid peroxidase',
+        },
+        {
+          id: 'morning_workout',
+          time: '07:15 AM',
+          icon: '🧘',
+          category: 'exercise' as const,
+          title: 'Surya Namaskar & Core Pilates (30 min)',
+          tag: 'Metabolic Tone',
+          detail: 'Full body mobility, thyroid gland stimulation and core flexibility',
+        },
+        {
+          id: 'clinical_breakfast',
+          time: '08:30 AM',
+          icon: '🍳',
+          category: 'nutrition' as const,
+          title: 'Breakfast: Vegetable Poha or Egg Omelette + Pomegranate',
+          tag: 'Iron & Protein · 380 kcal',
+          detail: 'Iron-rich poha or egg with fresh pomegranate for hemoglobin support',
+        },
+        {
+          id: 'clinical_lunch',
+          time: '01:00 PM',
+          icon: '🍛',
+          category: 'nutrition' as const,
+          title: 'Lunch: 2 Wheat Roti, Rajma / Dal, Mixed Sabzi & Dahi',
+          tag: 'Balanced Wellness · 500 kcal',
+          detail: '2 rotis with folate-rich dal/rajma, mixed vegetable sabzi, beetroot salad & fresh curd',
+        },
+        {
+          id: 'afternoon_snack',
+          time: '04:00 PM',
+          icon: '🍵',
+          category: 'nutrition' as const,
+          title: 'Evening Snack: Roasted Makhana + Herbal Chamomile Tea',
+          tag: 'Adrenal Reset',
+          detail: 'Light antioxidant makhana with calming herbal brew',
+        },
+        {
+          id: 'recovery_dinner',
+          time: '08:00 PM',
+          icon: '🍲',
+          category: 'nutrition' as const,
+          title: 'Dinner: 2 Phulkas + Paneer/Tofu Sabzi & Moong Soup',
+          tag: 'Clean Recovery · 420 kcal',
+          detail: 'Light protein with digestible yellow moong soup and sautéed greens',
+        },
+        {
+          id: 'sleep_winddown',
+          time: '10:00 PM',
+          icon: '😴',
+          category: 'recovery' as const,
+          title: 'Sleep Wind-Down Target',
+          tag: 'Target 8h Sleep',
+          detail: 'Mindful relaxation for circadian hormonal harmony',
+        },
+      ];
+    }
+
+    if (selectedPerson === 'Prayan') {
+      return [
+        {
+          id: 'morning_milk',
+          time: '07:00 AM',
+          icon: '🥛',
+          category: 'nutrition' as const,
+          title: '1 Glass Whole Milk + 1 Banana',
+          tag: 'Calcium & Growth',
+          detail: 'Essential calcium, potassium and natural sugars for morning pediatric energy',
+        },
+        {
+          id: 'morning_play',
+          time: '07:30 AM',
+          icon: '🏃',
+          category: 'exercise' as const,
+          title: 'Active Outdoor Play & Sports (45 min)',
+          tag: 'Growth Milestone',
+          detail: 'Running, jumping and agility games to stimulate bone mineralization',
+        },
+        {
+          id: 'clinical_breakfast',
+          time: '08:30 AM',
+          icon: '🥞',
+          category: 'nutrition' as const,
+          title: 'Breakfast: Paneer Paratha / Sheera + Boiled Egg & Nuts',
+          tag: 'High Energy & Protein',
+          detail: 'Wholesome warm paratha with healthy fats and brain-building proteins',
+        },
+        {
+          id: 'clinical_lunch',
+          time: '01:00 PM',
+          icon: '🍛',
+          category: 'nutrition' as const,
+          title: 'Lunch: 2 Soft Ghee Rotis, Dal-Rice with Ghee & Sabzi',
+          tag: 'Kids Growth Thali',
+          detail: '2 soft rotis with homemade cow ghee, yellow dal-rice, vegetable sabzi and sweet curd',
+        },
+        {
+          id: 'afternoon_fruit',
+          time: '04:30 PM',
+          icon: '🍎',
+          category: 'nutrition' as const,
+          title: 'Evening Snack: Fresh Fruit Bowl + Besan Ladoo / Shake',
+          tag: 'Natural Micronutrients',
+          detail: 'Seasonal apples, papaya or mango with healthy homemade dry fruit snack',
+        },
+        {
+          id: 'recovery_dinner',
+          time: '07:30 PM',
+          icon: '🍲',
+          category: 'nutrition' as const,
+          title: 'Dinner: Soft Moong Khichdi with Ghee / Roti-Sabzi & Milk',
+          tag: 'Early Kids Dinner',
+          detail: 'Early nourishing dinner for optimal digestion and deep growth-hormone sleep',
+        },
+        {
+          id: 'sleep_winddown',
+          time: '09:00 PM',
+          icon: '😴',
+          category: 'recovery' as const,
+          title: 'Bedtime Story & 9.5-Hour Sleep Target',
+          tag: 'Pediatric Growth Sleep',
+          detail: 'Deep slow-wave pediatric sleep essential for physical growth and cognitive development',
+        },
+      ];
+    }
+
+    // Default: Self (Nikhil - Marathon Conditioning)
     return [
       {
         id: 'morning_water',
         time: '06:30 AM',
         icon: '💧',
         category: 'nutrition' as const,
-        title: 'Morning Hydration',
-        tag: '500 ml',
+        title: 'Morning Water (500 ml)',
+        tag: '500 ml Gut Hydration',
         detail: 'Drink 500 ml warm water on empty stomach for gut activation & hydration',
       },
       {
@@ -870,7 +1179,7 @@ export const HealthScreen: React.FC = () => {
         detail: 'Screen off & dim lighting for 8 hours restorative sleep',
       },
     ];
-  }, [plan, workoutLevel]);
+  }, [plan, workoutLevel, selectedPerson]);
 
   const filteredProtocolItems = useMemo(() => {
     if (protocolFilter === 'all') return dailyProtocolItems;
@@ -2014,6 +2323,30 @@ export const HealthScreen: React.FC = () => {
         {/* 1. TODAY TAB (V6.9 Quiet Architecture) */}
         {currentTab === 'today' && (
           <View style={styles.n69TodaySection}>
+            {/* Family Profile Switcher in Today Tab */}
+            <View style={styles.todayProfileBar}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.todayProfileScroll}>
+                {HEALTH_PROFILES.map((prof) => {
+                  const isSelected = selectedPerson === prof.name;
+                  return (
+                    <TouchableOpacity
+                      key={prof.name}
+                      style={[styles.todayProfilePill, isSelected && styles.todayProfilePillActive]}
+                      onPress={() => setSelectedPerson(prof.name)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[styles.todayProfileSymbol, isSelected && styles.todayProfileSymbolActive]}>
+                        {prof.symbol}
+                      </Text>
+                      <Text style={[styles.todayProfileName, isSelected && styles.todayProfileNameActive]}>
+                        {prof.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
             {/* ALL-IN-ONE DAILY PROTOCOL (Compact & Comprehensive Sutsutit Card) */}
             <View style={styles.dailyProtocolCard}>
               {/* Header (Tap to Expand / Collapse Protocol) */}
@@ -2027,7 +2360,7 @@ export const HealthScreen: React.FC = () => {
                     <Text style={styles.protocolMainTitle}>Today's Routine</Text>
                     <View style={styles.protocolCountTag}>
                       <Text style={styles.protocolCountTagText}>
-                        {Object.keys(completedProtocolItems).length}/{dailyProtocolItems.length} Done
+                        {dailyProtocolItems.filter((i) => !!completedProtocolItems[i.id]).length}/{dailyProtocolItems.length} Done
                       </Text>
                     </View>
                   </View>
@@ -2045,16 +2378,31 @@ export const HealthScreen: React.FC = () => {
                 </View>
               </TouchableOpacity>
 
-              {/* Collapsible Protocol Body (Filter, 10 Items) - Hidden by default to save space */}
+              {/* Collapsible Protocol Body (Filter, Items) - Hidden by default to save space */}
               {isDailyProtocolExpanded && (
                 <View style={{ marginTop: 8 }}>
+                  {/* Dynamic AI Clinical Calibration Subtitle Badge */}
+                  <View style={styles.protocolCalibBanner}>
+                    <Text style={styles.protocolCalibBannerText} numberOfLines={1}>
+                      {selectedPerson === 'Sulbha'
+                        ? '✦ AI Calibrated: HbA1c 6.2% · Low GI Jowar Thali & Bone Health'
+                        : selectedPerson === 'Girish'
+                        ? '✦ AI Calibrated: Lipid Panel · Low Saturated Fat & Omega-3 Thali'
+                        : selectedPerson === 'Neha'
+                        ? '✦ AI Calibrated: Thyroid & Iron · Micronutrient Balanced Diet'
+                        : selectedPerson === 'Prayan'
+                        ? '✦ AI Calibrated: 6-Yr Growth Velocity · High Calcium & Cow Ghee'
+                        : '✦ AI Calibrated: Marathon Conditioning & Lab Vitals (High Protein)'}
+                    </Text>
+                  </View>
+
                   {/* Compact Category Filter Tabs */}
                   <View style={styles.protocolFilterRow}>
                     {[
                       { id: 'all', label: `All (${dailyProtocolItems.length})` },
-                      { id: 'exercise', label: '🏃 Move (2)' },
-                      { id: 'nutrition', label: '🥗 Fuel & Water (5)' },
-                      { id: 'recovery', label: '🧘 Recovery (3)' },
+                      { id: 'exercise', label: `🏃 Move (${dailyProtocolItems.filter(i => i.category === 'exercise').length})` },
+                      { id: 'nutrition', label: `🥗 Fuel & Water (${dailyProtocolItems.filter(i => i.category === 'nutrition').length})` },
+                      { id: 'recovery', label: `🧘 Recovery (${dailyProtocolItems.filter(i => i.category === 'recovery').length})` },
                     ].map((f) => {
                       const isActive = protocolFilter === f.id;
                       return (
@@ -7508,6 +7856,61 @@ const styles = StyleSheet.create({
   },
 
   // 1. ALL-IN-ONE DAILY PROTOCOL STYLES (SUTSUTIT & COMPACT)
+  todayProfileBar: {
+    marginBottom: 12,
+  },
+  todayProfileScroll: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 2,
+  },
+  todayProfilePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  todayProfilePillActive: {
+    backgroundColor: '#0f172a',
+    borderColor: '#0f172a',
+  },
+  todayProfileSymbol: {
+    fontSize: 12,
+    color: '#64748b',
+  },
+  todayProfileSymbolActive: {
+    color: '#38bdf8',
+  },
+  todayProfileName: {
+    fontSize: 12,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  todayProfileNameActive: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  protocolCalibBanner: {
+    backgroundColor: '#eff6ff',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 10,
+    borderLeftWidth: 3,
+    borderLeftColor: '#3b82f6',
+  },
+  protocolCalibBannerText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#1d4ed8',
+    fontWeight: '700',
+  },
   dailyProtocolCard: {
     backgroundColor: '#ffffff',
     borderRadius: 16,
