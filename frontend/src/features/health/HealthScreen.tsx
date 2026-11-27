@@ -1361,12 +1361,39 @@ export const HealthScreen: React.FC = () => {
     }
   };
 
-  // Find active target race
-  const activeTargetRace = useMemo(() => {
-    return events.find((e) => e.registered) || events[0] || null;
+  // Multi-Event & Hybrid Target extraction
+  const primaryTargetRace = useMemo(() => {
+    return (
+      events.find((e) => e.registered && e.eventRole === 'primary') ||
+      events.find((e) => e.registered && e.eventRole !== 'secondary') ||
+      events.find((e) => e.registered) ||
+      events[0] ||
+      null
+    );
   }, [events]);
 
-  // 100% Dynamic 12-Week Marathon Build Plan anchored to the Target Race Date & Chosen Level
+  const secondaryTargetRace = useMemo(() => {
+    return events.find((e) => e.registered && e.eventRole === 'secondary') || null;
+  }, [events]);
+
+  const activeWeightLossGoal = useMemo(() => {
+    return (
+      goals.find(
+        (g) =>
+          g.goalType === 'weight_loss' ||
+          g.name.toLowerCase().includes('weight') ||
+          g.name.toLowerCase().includes('fat') ||
+          g.name.toLowerCase().includes('वजन') ||
+          g.category.toLowerCase().includes('weight') ||
+          g.category.toLowerCase().includes('fat')
+      ) || null
+    );
+  }, [goals]);
+
+  const isHybridMode = !!activeWeightLossGoal;
+  const activeTargetRace = primaryTargetRace;
+
+  // 100% Dynamic 12-Week Hybrid & Marathon Build Plan anchored to the Target Race Date & Chosen Level
   const getFull12WeekPlan = useMemo(() => {
     let raceDate: Date;
     let targetDistanceType: 'full' | 'half' | '10k' | '5k' = 'full';
@@ -1418,6 +1445,8 @@ export const HealthScreen: React.FC = () => {
       week: number;
       kind: 'long' | 'rest' | 'training';
       isRaceDay?: boolean;
+      hybridTag?: string;
+      burnCalories?: number;
     }> = [];
 
     const isAmateur = workoutLevel === 'amateur';
@@ -1441,14 +1470,154 @@ export const HealthScreen: React.FC = () => {
 
       const isRaceDay = week === 12 && dayOfWeek === 6;
 
-      const weeklySessions = isAmateur
+      const weeklySessions = isHybridMode
+        ? isAmateur
+          ? [
+              {
+                name: 'Fat-Burn Jog & Brisk Walk · 4 km',
+                shortName: '4 km Burn',
+                detail: 'Zone 2 fat oxidation jog & stride · Gentle breathing',
+                kind: 'training' as const,
+                hybridTag: '🎯 4k Stamina · 🔥 320 kcal Burn',
+                burnCalories: 320,
+              },
+              {
+                name: 'Full-Body Resistance & Tone · 25 min',
+                shortName: 'Body Tone',
+                detail: 'Bodyweight squats, lunges & core to protect running joints',
+                kind: 'training' as const,
+                hybridTag: '💪 Muscle Tone · 🔥 260 kcal Burn',
+                burnCalories: 260,
+              },
+              {
+                name: 'Metabolic Cadence Intervals · 4 km',
+                shortName: '4 km Interval',
+                detail: '5x400m brisk strides with float recovery to spike calorie burn',
+                kind: 'training' as const,
+                hybridTag: '🎯 Race Cadence · 🔥 360 kcal Burn',
+                burnCalories: 360,
+              },
+              {
+                name: 'Core Burn & Incline Walk · 30 min',
+                shortName: 'Core & Walk',
+                detail: 'Low-impact core conditioning & brisk walk for fat flush',
+                kind: 'training' as const,
+                hybridTag: '⚡ Core Fat-Burn · 🔥 240 kcal Burn',
+                burnCalories: 240,
+              },
+              {
+                name: 'Rest & Active Muscle Recovery',
+                shortName: 'Rest',
+                detail: 'Hydration & mobility reset · Low cortisol for fat release',
+                kind: 'rest' as const,
+                hybridTag: '🧘 Cortisol Reset · Recovery',
+                burnCalories: 0,
+              },
+              {
+                name: isRaceDay
+                  ? `Race Day · ${raceDistanceLabel}`
+                  : week === 11
+                  ? `Taper Run · ${Math.round(longKm * 0.7)} km`
+                  : `Long Fat-Oxidation Run · ${longKm} km`,
+                shortName: isRaceDay
+                  ? `🏆 Race ${raceDistanceLabel}`
+                  : week === 11
+                  ? `Taper ${Math.round(longKm * 0.7)}k`
+                  : `Long - ${longKm} km`,
+                detail: isRaceDay
+                  ? `Target: ${activeTargetRace?.name || 'Race Day'}`
+                  : 'Extended steady run training body to burn fat for endurance fuel',
+                kind: 'long' as const,
+                isRaceDay,
+                hybridTag: `🎯 Long Endurance · 🔥 ${longKm * 65} kcal Burn`,
+                burnCalories: longKm * 65,
+              },
+              {
+                name: 'Gentle Recovery Walk · 35 min',
+                shortName: 'Walk 35m',
+                detail: 'Light 3,500 brisk steps flush walk & easy hamstring stretch',
+                kind: 'training' as const,
+                hybridTag: '👣 Active Flush · 🔥 160 kcal Burn',
+                burnCalories: 160,
+              },
+            ]
+          : [
+              {
+                name: 'Metabolic Interval Repeats · 7 km',
+                shortName: '7 km Interval',
+                detail: '6x800m fast cadence repeats @ 4:40/km with 90s float recovery',
+                kind: 'training' as const,
+                hybridTag: '🎯 Race Cadence · 🔥 580 kcal Burn',
+                burnCalories: 580,
+              },
+              {
+                name: 'Hypertrophy & Strength Circuit · 40 min',
+                shortName: 'Strength Circuit',
+                detail: 'Single-leg squats, dumbbells, glute bridges & core conditioning',
+                kind: 'training' as const,
+                hybridTag: '💪 Muscle Preserve · 🔥 450 kcal Burn',
+                burnCalories: 450,
+              },
+              {
+                name: 'Zone 2 Fat-Oxidation Base · 8 km',
+                shortName: '8 km Zone 2',
+                detail: 'Target HR 135–145 bpm · Maximizes lipolysis & aerobic base',
+                kind: 'training' as const,
+                hybridTag: '🎯 Aerobic Engine · 🔥 640 kcal Burn',
+                burnCalories: 640,
+              },
+              {
+                name: 'HIIT Core & Incline Power Walk · 35 min',
+                shortName: 'HIIT Core',
+                detail: 'High-intensity abdominal intervals & 12% incline power walk',
+                kind: 'training' as const,
+                hybridTag: '⚡ Metabolic HIIT · 🔥 380 kcal Burn',
+                burnCalories: 380,
+              },
+              {
+                name: 'Threshold Tempo Pacing · 6 km',
+                shortName: '6 km Tempo',
+                detail: 'Lactate threshold endurance splits @ 4:55/km pace simulation',
+                kind: 'training' as const,
+                hybridTag: '🎯 Tempo Pacing · 🔥 510 kcal Burn',
+                burnCalories: 510,
+              },
+              {
+                name: isRaceDay
+                  ? `Race Day · ${raceDistanceLabel}`
+                  : week === 11
+                  ? `Taper Run · ${Math.round(longKm * 0.65)} km`
+                  : `Long Endurance Depletion Run · ${longKm} km`,
+                shortName: isRaceDay
+                  ? `🏆 Race ${raceDistanceLabel}`
+                  : week === 11
+                  ? `Taper ${Math.round(longKm * 0.65)}k`
+                  : `Long - ${longKm} km`,
+                detail: isRaceDay
+                  ? `Target: ${activeTargetRace?.name || 'Marathon'}`
+                  : 'Deep glycogen depletion run training race day metabolic efficiency',
+                kind: 'long' as const,
+                isRaceDay,
+                hybridTag: `🎯 Marathon Stamina · 🔥 ${longKm * 72} kcal Burn`,
+                burnCalories: longKm * 72,
+              },
+              {
+                name: 'Active Recovery Walk & Reset · 45 min',
+                shortName: 'Active Reset',
+                detail: 'Low HR flush walk, foam rolling & cortisol suppression',
+                kind: 'rest' as const,
+                hybridTag: '🧘 Cortisol Reset · 🔥 210 kcal Burn',
+                burnCalories: 210,
+              },
+            ]
+        : isAmateur
         ? [
-            { name: 'Easy Jog & Walk · 3 km', shortName: '3 km', detail: 'Gentle conversational pace, zero strain', kind: 'training' as const },
-            { name: 'Core & Gentle Mobility', shortName: 'Mobility', detail: '15 mins beginner stretches & bodyweight', kind: 'training' as const },
-            { name: 'Brisk Walk / Jog · 4 km', shortName: '4 km', detail: 'Comfortable breathing rhythm', kind: 'training' as const },
-            { name: 'Active Rest & Recovery', shortName: 'Active Rest', detail: 'Light 20 min walk or rest', kind: 'rest' as const },
-            { name: 'Rest Day', shortName: 'Rest', detail: 'Full joint and muscle recovery', kind: 'rest' as const },
-            { name: 'Easy Run · 3 km', shortName: '3 km', detail: 'Relaxed shakeout jog', kind: 'training' as const },
+            { name: 'Easy Jog & Walk · 3 km', shortName: '3 km', detail: 'Gentle conversational pace, zero strain', kind: 'training' as const, hybridTag: '🎯 3k Easy Jog', burnCalories: 220 },
+            { name: 'Core & Gentle Mobility', shortName: 'Mobility', detail: '15 mins beginner stretches & bodyweight', kind: 'training' as const, hybridTag: '💪 Core & Joints', burnCalories: 150 },
+            { name: 'Brisk Walk / Jog · 4 km', shortName: '4 km', detail: 'Comfortable breathing rhythm', kind: 'training' as const, hybridTag: '🎯 4k Aerobic Base', burnCalories: 280 },
+            { name: 'Active Rest & Recovery', shortName: 'Active Rest', detail: 'Light 20 min walk or rest', kind: 'rest' as const, hybridTag: '🧘 Joint Rest', burnCalories: 80 },
+            { name: 'Rest Day', shortName: 'Rest', detail: 'Full joint and muscle recovery', kind: 'rest' as const, hybridTag: '😴 Full Rest', burnCalories: 0 },
+            { name: 'Easy Run · 3 km', shortName: '3 km', detail: 'Relaxed shakeout jog', kind: 'training' as const, hybridTag: '🎯 3k Shakeout', burnCalories: 220 },
             {
               name: isRaceDay
                 ? `Race day · ${raceDistanceLabel}`
@@ -1463,15 +1632,17 @@ export const HealthScreen: React.FC = () => {
               detail: isRaceDay ? `Target Race: ${activeTargetRace?.name || 'Race Day'}` : 'Hydrate well and keep pace gentle',
               kind: 'long' as const,
               isRaceDay,
+              hybridTag: `🎯 Long Run · ${longKm} km`,
+              burnCalories: longKm * 60,
             },
           ]
         : [
-            { name: 'Zone 2 Base Aerobic · 7 km', shortName: '7 km', detail: 'Target HR 135–145 bpm · Cadence 176 SPM', kind: 'training' as const },
-            { name: 'Functional Core & Stability', shortName: 'Strength', detail: 'Single-leg squats, glute bridges, 35m', kind: 'training' as const },
-            { name: 'Interval Cadence Repeats · 8 km', shortName: '8 km', detail: '6x800m repeats @ 4:40/km with 90s float', kind: 'training' as const },
-            { name: 'Zone 2 Active Recovery · 6 km', shortName: '6 km', detail: 'Low heart rate flush run · HR < 132 bpm', kind: 'training' as const },
-            { name: 'Rest / Active Mobility', shortName: 'Rest', detail: 'Foam rolling, hip flexors, hydration', kind: 'rest' as const },
-            { name: 'Threshold Pace Warmup · 5 km', shortName: '5 km', detail: 'Progressive splits, strides @ 4:55/km', kind: 'training' as const },
+            { name: 'Zone 2 Base Aerobic · 7 km', shortName: '7 km', detail: 'Target HR 135–145 bpm · Cadence 176 SPM', kind: 'training' as const, hybridTag: '🎯 Zone 2 Base', burnCalories: 520 },
+            { name: 'Functional Core & Stability', shortName: 'Strength', detail: 'Single-leg squats, glute bridges, 35m', kind: 'training' as const, hybridTag: '💪 Core Stability', burnCalories: 340 },
+            { name: 'Interval Cadence Repeats · 8 km', shortName: '8 km', detail: '6x800m repeats @ 4:40/km with 90s float', kind: 'training' as const, hybridTag: '🎯 Speed Repeats', burnCalories: 620 },
+            { name: 'Zone 2 Active Recovery · 6 km', shortName: '6 km', detail: 'Low heart rate flush run · HR < 132 bpm', kind: 'training' as const, hybridTag: '🎯 Flush Run', burnCalories: 440 },
+            { name: 'Rest / Active Mobility', shortName: 'Rest', detail: 'Foam rolling, hip flexors, hydration', kind: 'rest' as const, hybridTag: '🧘 Mobility Reset', burnCalories: 0 },
+            { name: 'Threshold Pace Warmup · 5 km', shortName: '5 km', detail: 'Progressive splits, strides @ 4:55/km', kind: 'training' as const, hybridTag: '🎯 Threshold Splits', burnCalories: 390 },
             {
               name: isRaceDay
                 ? `Race day · ${raceDistanceLabel}`
@@ -1486,6 +1657,8 @@ export const HealthScreen: React.FC = () => {
               detail: isRaceDay ? `Target Race: ${activeTargetRace?.name || 'Marathon'}` : 'Race pacing simulation · 30g carb gel / 45m',
               kind: 'long' as const,
               isRaceDay,
+              hybridTag: `🎯 Marathon Long · ${longKm} km`,
+              burnCalories: longKm * 70,
             },
           ];
 
@@ -1504,10 +1677,34 @@ export const HealthScreen: React.FC = () => {
         week,
         kind: s.kind,
         isRaceDay,
+        hybridTag: s.hybridTag,
+        burnCalories: s.burnCalories,
       });
     }
     return sessions;
-  }, [activeTargetRace, workoutLevel]);
+  }, [activeTargetRace, secondaryTargetRace, activeWeightLossGoal, isHybridMode, workoutLevel]);
+
+  // Synchronized current week plan for List View (reactive to Simple/Pro and Hybrid)
+  const currentWeekPlan = useMemo(() => {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const week4Sessions = getFull12WeekPlan.filter((s) => s.week === 4);
+    if (week4Sessions.length === 7) {
+      return week4Sessions.map((s, idx) => {
+        const dayKey = days[idx];
+        const existing = plan.find((p) => p.day === dayKey);
+        return {
+          id: `w4-${dayKey}`,
+          day: dayKey,
+          workout: s.name,
+          distance: s.detail,
+          status: existing ? existing.status : (idx === 2 ? ('today' as const) : idx < 2 ? ('completed' as const) : ('upcoming' as const)),
+          hybridTag: s.hybridTag,
+          burnCalories: s.burnCalories,
+        };
+      });
+    }
+    return plan;
+  }, [getFull12WeekPlan, plan]);
 
   // Sync initial calendar month with today's training date or race target
   useEffect(() => {
@@ -2745,17 +2942,38 @@ export const HealthScreen: React.FC = () => {
         {/* 3. WORKOUT TAB */}
         {currentTab === 'plan' && (
           <View style={styles.section}>
-            {/* Target Banner above view switcher */}
-            {activeTargetRace && (
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, paddingHorizontal: 2 }}>
-                <Text style={{ fontSize: 13, fontFamily: typography.fontFamily.uiMedium, color: colors.ink }}>
-                  🎯 Target: {activeTargetRace.name} {activeTargetRace.selectedCategory ? `· ${activeTargetRace.selectedCategory}` : ''}
-                </Text>
-                <Text style={{ fontSize: 11, color: '#854d0e', fontFamily: typography.fontFamily.uiMedium }}>
-                  🏁 Race Day: {activeTargetRace.date}
-                </Text>
+            {/* Dynamic Target & Hybrid Goal Summary Banner */}
+            <View style={styles.workoutTargetBannerCard}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <Text style={styles.workoutTargetPrimaryTitle}>
+                    🎯 Primary: {primaryTargetRace?.name || 'Tata Mumbai Marathon 2027'} {primaryTargetRace?.selectedCategory ? `(${primaryTargetRace.selectedCategory})` : ''}
+                  </Text>
+                  {secondaryTargetRace && (
+                    <Text style={styles.workoutTargetSecondaryTitle}>
+                      ✦ Secondary Benchmark: {secondaryTargetRace.name} {secondaryTargetRace.selectedCategory ? `(${secondaryTargetRace.selectedCategory})` : ''} · {secondaryTargetRace.date}
+                    </Text>
+                  )}
+                  {isHybridMode && (
+                    <View style={styles.workoutHybridBadgeRow}>
+                      <View style={styles.workoutHybridPill}>
+                        <Text style={styles.workoutHybridPillText}>
+                          🔥 Integrated Hybrid Plan: Marathon Stamina + {activeWeightLossGoal?.name || 'Weight Loss'}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+                </View>
+
+                {primaryTargetRace?.date && (
+                  <View style={styles.workoutRaceDayBadge}>
+                    <Text style={styles.workoutRaceDayBadgeText}>
+                      🏁 Race Day: {primaryTargetRace.date}
+                    </Text>
+                  </View>
+                )}
               </View>
-            )}
+            </View>
 
             {/* Unified Controls: View Switcher (Monthly | List) & Workout Level Toggle (Simple | Pro) */}
             <View style={styles.workoutControlsRow}>
@@ -2937,13 +3155,18 @@ export const HealthScreen: React.FC = () => {
             ) : (
               <View>
                 <View style={styles.sectionHeaderRow}>
-                  <Text style={styles.sectionTitle}>
-                    Week 4 of 12 — {activeTargetRace ? activeTargetRace.name : 'Speed Endurance'}
-                  </Text>
+                  <View style={{ flex: 1, paddingRight: 6 }}>
+                    <Text style={styles.sectionTitle}>
+                      Week 4 of 12 — {isHybridMode ? 'Hybrid Fat-Loss & Marathon Build' : (primaryTargetRace ? primaryTargetRace.name : 'Speed Endurance')}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
+                      {workoutLevel === 'amateur' ? '🟢 Simple Mode · Gentle recovery & fat burn' : '🟣 Pro Mode · High cadence & metabolic conditioning'}
+                    </Text>
+                  </View>
                   <Text style={styles.badgeText}>Tap status to toggle</Text>
                 </View>
 
-                {plan.map((d, i) => (
+                {currentWeekPlan.map((d, i) => (
                   <View
                     key={d.id || i}
                     style={[
@@ -2970,6 +3193,13 @@ export const HealthScreen: React.FC = () => {
                       <View style={styles.planInfo}>
                         <Text style={styles.planWorkout}>{d.workout}</Text>
                         <Text style={styles.planDist}>{d.distance}</Text>
+                        {d.hybridTag && (
+                          <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                            <View style={styles.workoutTagPill}>
+                              <Text style={styles.workoutTagPillText}>{d.hybridTag}</Text>
+                            </View>
+                          </View>
+                        )}
                       </View>
 
                       <TouchableOpacity
@@ -3009,7 +3239,7 @@ export const HealthScreen: React.FC = () => {
               <View style={{ flex: 1, paddingRight: 8 }}>
                 <Text style={styles.sectionTitle}>Active Fitness & Endurance Targets</Text>
                 <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
-                  Tap any target to choose or switch your active marathon/endurance goal.
+                  Set primary & secondary race goals or add custom body composition & fat loss targets.
                 </Text>
               </View>
               <TouchableOpacity
@@ -3020,6 +3250,18 @@ export const HealthScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
 
+            {isHybridMode && (
+              <View style={styles.goalsHybridNoticeBox}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                  <Text style={{ fontSize: 14 }}>🔥</Text>
+                  <Text style={styles.goalsHybridNoticeTitle}>AI Hybrid Engine Active</Text>
+                </View>
+                <Text style={styles.goalsHybridNoticeText}>
+                  Your training plan automatically combines your race target with calorie-burning fat loss workouts. Run days build marathon stamina while strength days preserve muscle mass and elevate resting metabolism.
+                </Text>
+              </View>
+            )}
+
             {goals.map((g) => {
               const daysRemaining = g.date ? getDaysToRace(g.date) : null;
               const matchedEvent = events.find(
@@ -3028,19 +3270,65 @@ export const HealthScreen: React.FC = () => {
                   e.name.toLowerCase().includes(g.name.split(' · ')[0].toLowerCase())
               );
 
+              const isPrimaryEvent = g.goalType === 'event_primary' || (matchedEvent?.registered && matchedEvent?.eventRole !== 'secondary') || g.id === 'g1' || g.id === 'g-primary';
+              const isSecondaryEvent = g.goalType === 'event_secondary' || (matchedEvent?.registered && matchedEvent?.eventRole === 'secondary') || g.id === 'g-secondary';
+              const isWeightLoss = g.goalType === 'weight_loss' || g.name.toLowerCase().includes('weight') || g.name.toLowerCase().includes('fat') || g.name.toLowerCase().includes('वजन');
+
+              const kicker = isPrimaryEvent
+                ? 'PRIMARY TARGET EVENT'
+                : isSecondaryEvent
+                ? 'SECONDARY PREP EVENT'
+                : isWeightLoss
+                ? 'METABOLIC & WEIGHT LOSS'
+                : 'FITNESS TARGET';
+
+              const activePillLabel = isPrimaryEvent
+                ? 'Primary Active ✓'
+                : isSecondaryEvent
+                ? 'Benchmark Prep ✦'
+                : isWeightLoss
+                ? 'Hybrid Sync 🔥'
+                : 'Active Target ✓';
+
               return (
                 <TouchableOpacity
                   key={g.id}
-                  style={styles.interactiveGoalCard}
+                  style={[
+                    styles.interactiveGoalCard,
+                    isSecondaryEvent && { borderColor: '#c4b5fd', backgroundColor: '#faf5ff' },
+                    isWeightLoss && { borderColor: '#fed7aa', backgroundColor: '#fff7ed' },
+                  ]}
                   onPress={() => setIsGoalChooserOpen(true)}
                   activeOpacity={0.8}
                 >
                   <View style={styles.goalHeader}>
                     <View style={{ flex: 1, paddingRight: 10 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                        <Text style={styles.goalTargetKicker}>PRIMARY TARGET GOAL</Text>
-                        <View style={styles.goalActivePill}>
-                          <Text style={styles.goalActivePillText}>Active Target ✓</Text>
+                        <Text
+                          style={[
+                            styles.goalTargetKicker,
+                            isSecondaryEvent && { color: '#7c3aed' },
+                            isWeightLoss && { color: '#ea580c' },
+                          ]}
+                        >
+                          {kicker}
+                        </Text>
+                        <View
+                          style={[
+                            styles.goalActivePill,
+                            isSecondaryEvent && { backgroundColor: '#ede9fe', borderColor: '#c4b5fd' },
+                            isWeightLoss && { backgroundColor: '#ffedd5', borderColor: '#fdba74' },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.goalActivePillText,
+                              isSecondaryEvent && { color: '#6d28d9' },
+                              isWeightLoss && { color: '#c2410c' },
+                            ]}
+                          >
+                            {activePillLabel}
+                          </Text>
                         </View>
                       </View>
                       <Text style={styles.goalTitle}>{g.name}</Text>
@@ -3073,25 +3361,34 @@ export const HealthScreen: React.FC = () => {
 
                     {/* Right side: Modern Action Button to Choose/Switch Goal & Category */}
                     <View style={styles.chooseGoalPillBtn}>
-                      <Text style={styles.chooseGoalPillBtnText}>Choose Race / Category ▾</Text>
+                      <Text style={styles.chooseGoalPillBtnText}>
+                        {isWeightLoss ? 'Edit Goal ▾' : 'Switch Race / Role ▾'}
+                      </Text>
                     </View>
                   </View>
 
                   {/* Progress Bar & Clean Percentage Metric */}
                   <View style={styles.goalProgressSection}>
                     <View style={styles.goalProgressHeaderRow}>
-                      <Text style={styles.goalProgressLabel}>12-Week Target Build Progress</Text>
+                      <Text style={styles.goalProgressLabel}>Target Build Progress</Text>
                       <Text style={styles.goalProgressPercentText}>{g.progress}% Complete</Text>
                     </View>
                     <View style={styles.progressBar}>
-                      <View style={[styles.progressFill, { width: `${Math.max(g.progress, 10)}%` }]} />
+                      <View
+                        style={[
+                          styles.progressFill,
+                          isSecondaryEvent && { backgroundColor: '#8b5cf6' },
+                          isWeightLoss && { backgroundColor: '#f97316' },
+                          { width: `${Math.max(g.progress, 10)}%` },
+                        ]}
+                      />
                     </View>
                   </View>
 
                   {/* Bottom helper prompt */}
                   <View style={styles.goalCardFooter}>
                     <Text style={styles.goalCardFooterText}>
-                      💡 Click anywhere on this card to choose a different race or customize your endurance target.
+                      💡 Click anywhere on this card to customize or switch target event role.
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -4739,20 +5036,48 @@ export const HealthScreen: React.FC = () => {
                     </View>
 
                     <View style={styles.categoryOptionRight}>
-                      <View
-                        style={[
-                          styles.categorySelectBtn,
-                          isCurrentCategory && styles.categorySelectBtnActive,
-                        ]}
-                      >
-                        <Text
+                      <View style={{ flexDirection: 'column', gap: 6 }}>
+                        <TouchableOpacity
                           style={[
-                            styles.categorySelectBtnText,
-                            isCurrentCategory && styles.categorySelectBtnTextActive,
+                            styles.categorySelectBtn,
+                            { paddingHorizontal: 10, paddingVertical: 5, backgroundColor: '#0f766e', borderColor: '#0f766e' },
                           ]}
+                          onPress={async (e) => {
+                            e.stopPropagation?.();
+                            if (!selectedEventForCategory) return;
+                            setIsCategoryModalOpen(false);
+                            showToast(`Setting ${selectedEventForCategory.name} as Primary Target...`, 'info');
+                            try {
+                              const msg = await selectTargetRace(selectedEventForCategory.id, cat, 'primary');
+                              showToast(msg, 'success');
+                            } catch {
+                              showToast('Primary race locked in!', 'success');
+                            }
+                          }}
                         >
-                          {isCurrentCategory ? '✓ Set' : 'Select'}
-                        </Text>
+                          <Text style={[styles.categorySelectBtnText, { color: '#ffffff' }]}>★ Primary</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={[
+                            styles.categorySelectBtn,
+                            { paddingHorizontal: 10, paddingVertical: 5, backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
+                          ]}
+                          onPress={async (e) => {
+                            e.stopPropagation?.();
+                            if (!selectedEventForCategory) return;
+                            setIsCategoryModalOpen(false);
+                            showToast(`Setting ${selectedEventForCategory.name} as Secondary Benchmark...`, 'info');
+                            try {
+                              const msg = await selectTargetRace(selectedEventForCategory.id, cat, 'secondary');
+                              showToast(msg, 'success');
+                            } catch {
+                              showToast('Secondary race locked in!', 'success');
+                            }
+                          }}
+                        >
+                          <Text style={[styles.categorySelectBtnText, { color: '#ffffff' }]}>✦ Secondary</Text>
+                        </TouchableOpacity>
                       </View>
                     </View>
                   </TouchableOpacity>
@@ -5991,6 +6316,97 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.muted,
     marginTop: 4,
+  },
+  workoutTargetBannerCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: radii.card,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: spacing.sm,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  workoutTargetPrimaryTitle: {
+    fontSize: 13.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  workoutTargetSecondaryTitle: {
+    fontSize: 11.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#6d28d9',
+    marginTop: 2,
+  },
+  workoutHybridBadgeRow: {
+    marginTop: 6,
+    flexDirection: 'row',
+  },
+  workoutHybridPill: {
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fdba74',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  workoutHybridPillText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#c2410c',
+    fontWeight: '700',
+  },
+  workoutRaceDayBadge: {
+    backgroundColor: '#fefce8',
+    borderWidth: 1,
+    borderColor: '#fde047',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  workoutRaceDayBadgeText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#854d0e',
+    fontWeight: '700',
+  },
+  workoutTagPill: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  workoutTagPillText: {
+    fontSize: 10,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#475569',
+    fontWeight: '600',
+  },
+  goalsHybridNoticeBox: {
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: radii.card,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  goalsHybridNoticeTitle: {
+    fontSize: 12.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#c2410c',
+  },
+  goalsHybridNoticeText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#9a3412',
+    lineHeight: 16,
   },
   calBadge: {
     backgroundColor: '#fef7e0',

@@ -62,7 +62,8 @@ interface HealthState {
   setWorkoutLevel: (level: WorkoutLevel) => void;
   selectTargetRace: (
     eventId: string,
-    category?: { id: string; name: string; distance: string; targetTime?: string }
+    category?: { id: string; name: string; distance: string; targetTime?: string },
+    preferredRole?: 'primary' | 'secondary'
   ) => Promise<string>;
   isSyncingEvents: boolean;
   eventsSource: string;
@@ -725,13 +726,24 @@ export const useHealthStore = create<HealthState>((set, get) => ({
   },
 
   addGoal: async (name: string, date: string, category: string) => {
-    const tempId = `g-temp-${Date.now()}`;
+    const isWeightLoss =
+      name.toLowerCase().includes('weight') ||
+      name.toLowerCase().includes('fat') ||
+      name.toLowerCase().includes('वजन') ||
+      category.toLowerCase().includes('weight') ||
+      category.toLowerCase().includes('fat');
+
+    const tempId = isWeightLoss ? `g-weight-${Date.now()}` : `g-temp-${Date.now()}`;
     const newGoal: HealthGoal = {
       id: tempId,
       name,
       date,
-      category,
+      category: isWeightLoss ? 'Metabolic & Fat Loss (Active Hybrid)' : category,
       progress: 0,
+      target_metric: isWeightLoss ? '-5 kg' : undefined,
+      current_metric: isWeightLoss ? '0 kg lost' : undefined,
+      is_active: true,
+      goalType: isWeightLoss ? 'weight_loss' : 'custom',
     };
 
     set((state) => ({ goals: [...state.goals, newGoal] }));
@@ -740,11 +752,11 @@ export const useHealthStore = create<HealthState>((set, get) => ({
       const created = await healthApi.createGoal({
         name,
         date,
-        category,
+        category: isWeightLoss ? 'Metabolic & Fat Loss (Active Hybrid)' : category,
         progress: 0,
       });
       set((state) => ({
-        goals: state.goals.map((g) => (g.id === tempId ? created : g)),
+        goals: state.goals.map((g) => (g.id === tempId ? { ...created, goalType: isWeightLoss ? 'weight_loss' : 'custom' } : g)),
       }));
     } catch (e) {
       console.warn('Failed to create goal on server:', e);
@@ -753,7 +765,8 @@ export const useHealthStore = create<HealthState>((set, get) => ({
 
   selectTargetRace: async (
     eventId: string,
-    category?: { id: string; name: string; distance: string; targetTime?: string }
+    category?: { id: string; name: string; distance: string; targetTime?: string },
+    preferredRole?: 'primary' | 'secondary'
   ) => {
     try {
       let res: any;
@@ -772,59 +785,94 @@ export const useHealthStore = create<HealthState>((set, get) => ({
       const categoryDist = category?.distance || '42.2 km';
       const targetTime = category?.targetTime || res.event?.target_time || 'Sub 4:15 hrs';
 
-      set((state) => ({
-        events: state.events.map((e) =>
-          e.id === eventId
-            ? {
-                ...e,
-                registered: true,
-                selectedCategory: categoryName,
-                target_time: targetTime,
-              }
-            : {
-                ...e,
-                registered: false,
-              }
-        ),
-        goals: state.goals.length > 0
-          ? state.goals.map((g, idx) =>
-              idx === 0 || g.category.toLowerCase().includes('marathon') || g.category.toLowerCase().includes('trail') || g.is_active || g.id === 'g1'
-                ? {
-                    ...g,
-                    name: `${eventName} · ${categoryName}`,
-                    category: `${res.event.category || 'Endurance'} (${categoryName})`,
-                    date: res.event.date,
-                    target_metric: categoryDist,
-                    is_active: true,
-                  }
-                : g
-            )
-          : [
-              {
-                id: 'g1',
-                name: `${eventName} · ${categoryName}`,
-                category: `${res.event.category || 'Endurance'} (${categoryName})`,
-                date: res.event.date,
-                target_metric: categoryDist,
-                progress: 10,
-                is_active: true,
-              },
-            ],
-      }));
+      const currentEvents = get().events;
+      const currentPrimary = currentEvents.find((e) => e.registered && e.eventRole === 'primary');
+
+      let assignedRole: 'primary' | 'secondary';
+      if (preferredRole) {
+        assignedRole = preferredRole;
+      } else if (!currentPrimary) {
+        assignedRole = 'primary';
+      } else if (currentPrimary.id === eventId) {
+        assignedRole = 'primary';
+      } else {
+        // Multi-event support: auto-assign second event as secondary benchmark!
+        assignedRole = 'secondary';
+      }
+
+      set((state) => {
+        const updatedEvents = state.events.map((e) => {
+          if (e.id === eventId) {
+            return {
+              ...e,
+              registered: true,
+              eventRole: assignedRole,
+              selectedCategory: categoryName,
+              target_time: targetTime,
+            };
+          }
+          // Preserve the other active role so up to 2 events remain active
+          if (assignedRole === 'primary' && e.eventRole === 'secondary' && e.registered) {
+            return e;
+          }
+          if (assignedRole === 'secondary' && e.eventRole === 'primary' && e.registered) {
+            return e;
+          }
+          return {
+            ...e,
+            registered: false,
+            eventRole: undefined,
+          };
+        });
+
+        // Update goals list with multi-event & hybrid support
+        const newEventGoal: HealthGoal = {
+          id: assignedRole === 'primary' ? 'g-primary' : 'g-secondary',
+          name: `${eventName} · ${categoryName}`,
+          category: assignedRole === 'primary' ? `Primary Target (${categoryName})` : `Secondary Benchmark (${categoryName})`,
+          date: res.event.date,
+          target_metric: categoryDist,
+          progress: assignedRole === 'primary' ? 15 : 5,
+          is_active: true,
+          goalType: assignedRole === 'primary' ? 'event_primary' : 'event_secondary',
+        };
+
+        const otherGoals = state.goals.filter((g) => {
+          if (assignedRole === 'primary') {
+            return g.goalType !== 'event_primary' && g.id !== 'g-primary' && g.id !== 'g1';
+          } else {
+            return g.goalType !== 'event_secondary' && g.id !== 'g-secondary';
+          }
+        });
+
+        let updatedGoals: HealthGoal[];
+        if (assignedRole === 'primary') {
+          updatedGoals = [newEventGoal, ...otherGoals];
+        } else {
+          const prim = otherGoals.find((g) => g.goalType === 'event_primary' || g.id === 'g-primary' || g.id === 'g1');
+          const rest = otherGoals.filter((g) => g !== prim);
+          updatedGoals = prim ? [prim, newEventGoal, ...rest] : [newEventGoal, ...rest];
+        }
+
+        return {
+          events: updatedEvents,
+          goals: updatedGoals,
+        };
+      });
 
       // Auto-schedule race day into Calendar
       useCalendarStore.getState().addEvent({
         title: `🏁 ${eventName} (${categoryName})`,
-        subtitle: `${categoryDist} · ${res.event.region || 'Race Day'}`,
+        subtitle: `${categoryDist} · ${assignedRole === 'primary' ? 'Primary Race Day' : 'Secondary Prep Race'}`,
         start: '05:30',
         end: '10:30',
         date: res.event.date,
-        cat: 'green',
+        cat: assignedRole === 'primary' ? 'green' : 'purple',
         kind: 'health',
-        detail: `Official Target Race Day! Category: ${categoryName} (${categoryDist}). Target finish: ${targetTime}`,
+        detail: `${assignedRole === 'primary' ? 'Official Primary Target Race Day!' : 'Secondary Benchmark Prep Race!'} Category: ${categoryName} (${categoryDist}). Target finish: ${targetTime}`,
       });
 
-      return `${eventName} (${categoryName}) locked in as primary race goal!`;
+      return `${eventName} (${categoryName}) locked in as ${assignedRole} race goal!`;
     } catch (err: any) {
       console.warn('Failed to lock in target race:', err);
       throw err;

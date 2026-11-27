@@ -48,6 +48,7 @@ export interface HealthGoal {
   target_metric?: string;
   current_metric?: string;
   is_active?: boolean;
+  goalType?: 'event_primary' | 'event_secondary' | 'weight_loss' | 'fitness' | 'custom';
 }
 
 export interface TrainingDay {
@@ -60,6 +61,8 @@ export interface TrainingDay {
   intensity?: string;
   notes?: string;
   synced_to_calendar?: boolean;
+  hybridTag?: string;
+  burnCalories?: number;
 }
 
 export type SportCategory = 'Running' | 'Swimming' | 'Cycling' | 'Triathlon' | 'Trail running';
@@ -79,6 +82,7 @@ export interface SportsEvent {
   link?: string;
   categories?: RaceCategory[];
   selectedCategory?: string;
+  eventRole?: 'primary' | 'secondary';
 }
 
 export interface JournalEntry {
