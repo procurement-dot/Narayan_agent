@@ -2771,8 +2771,6 @@ export const HealthScreen: React.FC = () => {
                                 {item.time}
                               </Text>
 
-                              <Text style={styles.protocolCompactIcon}>{item.icon}</Text>
-
                               <TouchableOpacity
                                 style={{ flex: 1, minWidth: 0 }}
                                 onPress={() => toggleProtocolItem(item.id)}
@@ -2788,7 +2786,7 @@ export const HealthScreen: React.FC = () => {
                                 </Text>
                               </TouchableOpacity>
 
-                              {/* Camera button on meal items */}
+                              {/* Camera button on meal items - Icon only */}
                               {isMealItem && (
                                 <TouchableOpacity
                                   style={[
@@ -2799,10 +2797,7 @@ export const HealthScreen: React.FC = () => {
                                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                                   activeOpacity={0.7}
                                 >
-                                  <Text style={{ fontSize: 12 }}>📷</Text>
-                                  <Text style={[styles.mealCameraPillBtnText, isDone && { color: '#16a34a' }]}>
-                                    {isDone ? 'Plate ✓' : 'Verify'}
-                                  </Text>
+                                  <Text style={{ fontSize: 13 }}>📷</Text>
                                 </TouchableOpacity>
                               )}
                             </View>
@@ -9399,15 +9394,14 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   mealCameraPillBtn: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'center',
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#cbd5e1',
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    borderRadius: 8,
+    width: 32,
+    height: 28,
     marginLeft: 6,
     flexShrink: 0,
   },
