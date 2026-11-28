@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "NRYN Notes",
+    "name": "NRYN Health",
     "slug": "nryn-notes",
-    "version": "1.0.7",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "scheme": "nryn-notes",
+    "scheme": "nryn-health",
     "splash": {
       "backgroundColor": "#fdfcf9"
     },
@@ -17,8 +17,8 @@
       }
     },
     "android": {
-      "package": "com.nryn.notes",
-      "versionCode": 8,
+      "package": "com.nryn.health",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#fdfcf9"
