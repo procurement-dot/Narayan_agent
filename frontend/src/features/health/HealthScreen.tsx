@@ -2572,9 +2572,9 @@ export const HealthScreen: React.FC = () => {
                   )}
                 </View>
 
-                <View style={[styles.protocolTogglePill, isDailyProtocolExpanded && styles.protocolTogglePillActive]}>
-                  <Text style={[styles.protocolTogglePillText, isDailyProtocolExpanded && styles.protocolTogglePillTextActive]}>
-                    {isDailyProtocolExpanded ? 'Hide ▴' : `View (${dailyProtocolItems.length}) ▾`}
+                <View style={[styles.protocolTogglePill, isDailyProtocolExpanded && styles.protocolTogglePillActive, { paddingHorizontal: 10 }]}>
+                  <Text style={[styles.protocolTogglePillText, isDailyProtocolExpanded && styles.protocolTogglePillTextActive, { fontSize: 13 }]}>
+                    {isDailyProtocolExpanded ? '▴' : '▾'}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -2582,13 +2582,6 @@ export const HealthScreen: React.FC = () => {
               {/* Collapsible Protocol Body (Filter, Items) - Hidden by default to save space */}
               {isDailyProtocolExpanded && (
                 <View style={{ marginTop: 8 }}>
-                  {/* Dynamic AI Clinical Calibration Subtitle Badge */}
-                  <View style={styles.protocolCalibBanner}>
-                    <Text style={styles.protocolCalibBannerText} numberOfLines={1}>
-                      ✦ AI Calibrated: Marathon Conditioning & Lab Vitals (High Protein)
-                    </Text>
-                  </View>
-
                   {/* Compact Category Filter Tabs */}
                   <View style={styles.protocolFilterRow}>
                     {[
@@ -2672,7 +2665,7 @@ export const HealthScreen: React.FC = () => {
                     onPress={() => setIsDailyProtocolExpanded(false)}
                     activeOpacity={0.7}
                   >
-                    <Text style={styles.protocolBottomCollapseText}>▴ Hide Daily Routine Checklist</Text>
+                    <Text style={[styles.protocolBottomCollapseText, { fontSize: 13 }]}>▴</Text>
                   </TouchableOpacity>
                 </View>
               )}
