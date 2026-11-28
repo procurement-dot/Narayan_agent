@@ -734,6 +734,9 @@ export const HealthScreen: React.FC = () => {
   const [newGoalName, setNewGoalName] = useState('');
   const [newGoalCategory, setNewGoalCategory] = useState('Speed endurance');
   const [newGoalDate, setNewGoalDate] = useState('Next target');
+  const [userLoggedWeight, setUserLoggedWeight] = useState<string>('');
+  const [isWeightInputOpen, setIsWeightInputOpen] = useState(false);
+  const [tempWeightInput, setTempWeightInput] = useState('');
 
   // Category Picker State for Events & Goal Chooser
   const [selectedEventForCategory, setSelectedEventForCategory] = useState<SportsEvent | null>(null);
@@ -3399,9 +3402,9 @@ export const HealthScreen: React.FC = () => {
 
         {/* 4. BODY TAB (Real Wearable Telemetry & Dynamic Medical Timeline) */}
         {currentTab === 'body' && (() => {
-          const todaySleepStr = formatSleepDuration(vitals.sleep_duration_minutes > 0 ? vitals.sleep_duration_minutes : 465);
-          const todayHrStr = String(liveBleBpm !== null ? liveBleBpm : vitals.resting_hr > 0 ? vitals.resting_hr : 52);
-          const todayWorkout = plan.find((s) => s.status === 'today')?.workout || (workoutLevel === 'advanced' ? 'Interval Cadence Building (6 km)' : 'Easy Aerobic Base Run (4 km)');
+          const todaySleepStr = vitals.sleep_duration_minutes > 0 ? formatSleepDuration(vitals.sleep_duration_minutes) : '--';
+          const todayHrStr = String(liveBleBpm !== null ? liveBleBpm : vitals.resting_hr > 0 ? vitals.resting_hr : '--');
+          const todayWorkout = plan.find((s) => s.status === 'today')?.workout || (workoutLevel === 'advanced' ? 'Interval Cadence Building (6 km)' : 'Base Endurance');
 
           // Build dynamic timeline exclusively from real telemetry, uploaded reports, and completed workouts
           const timelineEntries: Array<{
@@ -3416,14 +3419,14 @@ export const HealthScreen: React.FC = () => {
               id: 'today-telemetry',
               date: 'Today · Live Sync',
               activity: todayWorkout,
-              metrics: `HR ${todayHrStr} bpm · Sleep ${todaySleepStr} · ${wearableStatus.connected ? `${wearableStatus.device_name || 'Garmin'} Synced` : 'Phone Sensors'}`,
+              metrics: `${todayHrStr !== '--' ? `HR ${todayHrStr} bpm · ` : ''}${todaySleepStr !== '--' ? `Sleep ${todaySleepStr} · ` : ''}${wearableStatus.connected ? `${wearableStatus.device_name || 'Smartwatch'} Synced` : 'Phone Sensors'}`,
               obs: {
                 date: 'Today',
                 resting_hr: todayHrStr,
                 sleep: todaySleepStr,
-                nap: '24m',
-                weight: '72',
-                activity: `${todayWorkout} (${vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '6,000'} steps)`,
+                nap: '--',
+                weight: userLoggedWeight || '--',
+                activity: `${todayWorkout} (${vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '0'} steps)`,
               },
             },
           ];
@@ -3474,13 +3477,13 @@ export const HealthScreen: React.FC = () => {
                   </View>
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <Text style={styles.meProfileName}>Nikhil (Self)</Text>
+                      <Text style={styles.meProfileName}>{selectedPerson === 'Self' ? 'Self' : selectedPerson}</Text>
                       <View style={styles.meAthleteBadge}>
                         <Text style={styles.meAthleteBadgeText}>Athlete & Runner</Text>
                       </View>
                     </View>
                     <Text style={styles.meProfileSub}>
-                      Age 34 · Distance Runner & Hybrid Conditioning · Pune, IN
+                      Personal Athletic & Health Passport
                     </Text>
                   </View>
                 </View>
@@ -3489,8 +3492,8 @@ export const HealthScreen: React.FC = () => {
                 <View style={styles.meDeviceSyncBar}>
                   <Text style={styles.meDeviceSyncText}>
                     {wearableStatus.connected
-                      ? `⌚ Synced: ${wearableStatus.device_name || 'Garmin Forerunner'} · Real-time Telemetry`
-                      : '📱 Smartphone Sensors & GPS Pedometer Tracking'}
+                      ? `⌚ ${wearableStatus.device_name || 'Smartwatch'} Connected`
+                      : '📱 Smartphone Sensors Active'}
                   </Text>
                   <Text style={{ fontSize: 11, color: '#0f766e', fontWeight: '700' }}>
                     Live Profile ✓
@@ -3501,24 +3504,24 @@ export const HealthScreen: React.FC = () => {
               {/* 1. PERSONAL RECORDS (PRs / All-Time Bests) */}
               <View style={styles.meSectionHeaderRow}>
                 <Text style={styles.meSectionTitle}>🏆 Personal Records (PRs)</Text>
-                <Text style={styles.meSectionBadge}>All-Time Bests</Text>
+                <Text style={styles.meSectionBadge}>Official Bests</Text>
               </View>
 
               <View style={styles.mePrGrid}>
                 {[
-                  { title: 'Fastest 5K', value: '24:12', pace: '4:50 /km', event: 'Pune 5K Fun Run', icon: '⚡' },
-                  { title: 'Fastest 10K', value: '51:30', pace: '5:09 /km', event: 'Bsafal 10K Challenge', icon: '⚡' },
-                  { title: 'Half Marathon', value: '1h 58m', pace: '5:36 /km', event: 'Satara Hill Half Marathon', icon: '🏅' },
-                  { title: 'Full Marathon', value: '4h 12m', pace: '5:59 /km', event: 'Tata Mumbai Marathon', icon: '🏆' },
-                  { title: 'Longest Run', value: '28.4 km', pace: 'Continuous', event: 'Training Peak Long Run', icon: '🏃' },
-                  { title: 'Longest Streak', value: '42 Days', pace: 'Active Days', event: 'Consistent Daily Rhythm', icon: '🔥' },
+                  { title: 'Fastest 5K', value: '--', pace: '-- /km', event: 'No official race logged', icon: '⚡' },
+                  { title: 'Fastest 10K', value: '--', pace: '-- /km', event: 'No official race logged', icon: '⚡' },
+                  { title: 'Half Marathon', value: '--', pace: '-- /km', event: 'No official race logged', icon: '🏅' },
+                  { title: 'Full Marathon', value: '--', pace: '-- /km', event: primaryTargetRace ? `Target: ${primaryTargetRace.name}` : 'No target set', icon: '🏆' },
+                  { title: 'Longest Run', value: '--', pace: 'Continuous', event: 'GPS tracking ready', icon: '🏃' },
+                  { title: 'Active Streak', value: `${plan.filter(s => s.status === 'completed').length} Days`, pace: 'Completed', event: 'Current training plan', icon: '🔥' },
                 ].map((pr, idx) => (
                   <View key={idx} style={styles.mePrCard}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                       <Text style={styles.mePrTitle}>{pr.title}</Text>
                       <Text style={{ fontSize: 13 }}>{pr.icon}</Text>
                     </View>
-                    <Text style={styles.mePrValue}>{pr.value}</Text>
+                    <Text style={[styles.mePrValue, pr.value === '--' && { color: '#94a3b8' }]}>{pr.value}</Text>
                     <Text style={styles.mePrPace}>{pr.pace}</Text>
                     <Text style={styles.mePrEvent} numberOfLines={1}>{pr.event}</Text>
                   </View>
@@ -3528,7 +3531,7 @@ export const HealthScreen: React.FC = () => {
               {/* 2. ACTIVITY & LIFETIME STATS (Steps, Running, Swimming, Cycling) */}
               <View style={styles.meSectionHeaderRow}>
                 <Text style={styles.meSectionTitle}>📊 Lifetime & Activity Stats</Text>
-                <Text style={styles.meSectionBadge}>Telemetry Aggregates</Text>
+                <Text style={styles.meSectionBadge}>Tracked Data</Text>
               </View>
 
               <View style={styles.meActivityGrid}>
@@ -3541,16 +3544,18 @@ export const HealthScreen: React.FC = () => {
                     <Text style={styles.meActivityCardTitle}>Steps</Text>
                   </View>
                   <View style={styles.meStatRow}>
-                    <Text style={styles.meStatLabel}>Record Day</Text>
-                    <Text style={styles.meStatVal}>24,560 steps</Text>
+                    <Text style={styles.meStatLabel}>Today</Text>
+                    <Text style={[styles.meStatVal, { color: '#2563eb', fontWeight: '700' }]}>
+                      {vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '0'} steps
+                    </Text>
                   </View>
                   <View style={styles.meStatRow}>
-                    <Text style={styles.meStatLabel}>Daily Average</Text>
-                    <Text style={styles.meStatVal}>8,450 / day</Text>
+                    <Text style={styles.meStatLabel}>Daily Target</Text>
+                    <Text style={styles.meStatVal}>10,000 steps</Text>
                   </View>
                   <View style={styles.meStatRow}>
-                    <Text style={styles.meStatLabel}>All-Time Total</Text>
-                    <Text style={[styles.meStatVal, { color: '#2563eb', fontWeight: '700' }]}>2,418,900</Text>
+                    <Text style={styles.meStatLabel}>Tracking Source</Text>
+                    <Text style={styles.meStatVal}>{wearableStatus.connected ? 'Watch BLE' : 'Phone Pedometer'}</Text>
                   </View>
                 </View>
 
@@ -3564,15 +3569,15 @@ export const HealthScreen: React.FC = () => {
                   </View>
                   <View style={styles.meStatRow}>
                     <Text style={styles.meStatLabel}>Total Distance</Text>
-                    <Text style={[styles.meStatVal, { color: '#059669', fontWeight: '700' }]}>1,420.5 km</Text>
+                    <Text style={[styles.meStatVal, { color: '#059669', fontWeight: '700' }]}>0.0 km</Text>
                   </View>
                   <View style={styles.meStatRow}>
-                    <Text style={styles.meStatLabel}>Total Runs</Text>
-                    <Text style={styles.meStatVal}>168 sessions</Text>
+                    <Text style={styles.meStatLabel}>Completed Runs</Text>
+                    <Text style={styles.meStatVal}>{plan.filter((s) => s.status === 'completed').length} sessions</Text>
                   </View>
                   <View style={styles.meStatRow}>
                     <Text style={styles.meStatLabel}>Average Pace</Text>
-                    <Text style={styles.meStatVal}>5:22 /km</Text>
+                    <Text style={styles.meStatVal}>-- /km</Text>
                   </View>
                 </View>
 
@@ -3586,15 +3591,15 @@ export const HealthScreen: React.FC = () => {
                   </View>
                   <View style={styles.meStatRow}>
                     <Text style={styles.meStatLabel}>Total Distance</Text>
-                    <Text style={[styles.meStatVal, { color: '#0d9488', fontWeight: '700' }]}>32.5 km</Text>
+                    <Text style={[styles.meStatVal, { color: '#0d9488', fontWeight: '700' }]}>0.0 km</Text>
                   </View>
                   <View style={styles.meStatRow}>
                     <Text style={styles.meStatLabel}>Best 100m</Text>
-                    <Text style={styles.meStatVal}>1m 42s</Text>
+                    <Text style={styles.meStatVal}>--</Text>
                   </View>
                   <View style={styles.meStatRow}>
                     <Text style={styles.meStatLabel}>Total Sessions</Text>
-                    <Text style={styles.meStatVal}>28 swims</Text>
+                    <Text style={styles.meStatVal}>0 swims</Text>
                   </View>
                 </View>
 
@@ -3608,15 +3613,15 @@ export const HealthScreen: React.FC = () => {
                   </View>
                   <View style={styles.meStatRow}>
                     <Text style={styles.meStatLabel}>Total Distance</Text>
-                    <Text style={[styles.meStatVal, { color: '#c026d3', fontWeight: '700' }]}>480.0 km</Text>
+                    <Text style={[styles.meStatVal, { color: '#c026d3', fontWeight: '700' }]}>0.0 km</Text>
                   </View>
                   <View style={styles.meStatRow}>
                     <Text style={styles.meStatLabel}>Longest Ride</Text>
-                    <Text style={styles.meStatVal}>45.2 km</Text>
+                    <Text style={styles.meStatVal}>--</Text>
                   </View>
                   <View style={styles.meStatRow}>
                     <Text style={styles.meStatLabel}>Avg Speed</Text>
-                    <Text style={styles.meStatVal}>24.5 km/h</Text>
+                    <Text style={styles.meStatVal}>-- km/h</Text>
                   </View>
                 </View>
               </View>
@@ -3624,23 +3629,38 @@ export const HealthScreen: React.FC = () => {
               {/* 3. BODY COMPOSITION & ATHLETIC VITALS */}
               <View style={styles.meSectionHeaderRow}>
                 <Text style={styles.meSectionTitle}>⚖️ Body Composition & Vitals</Text>
-                <Text style={styles.meSectionBadge}>Current Health Status</Text>
+                <Text style={styles.meSectionBadge}>Live & User Logged</Text>
               </View>
 
               <View style={styles.meBodyGrid}>
-                {/* Weight & Fat Loss */}
-                <View style={styles.meBodyCard}>
+                {/* Weight Card with Tap to update */}
+                <TouchableOpacity
+                  style={styles.meBodyCard}
+                  onPress={() => {
+                    setTempWeightInput(userLoggedWeight || '');
+                    setIsWeightInputOpen(true);
+                  }}
+                  activeOpacity={0.8}
+                >
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Text style={styles.meBodyLabel}>Body Weight</Text>
-                    <Text style={{ fontSize: 14 }}>⚖️</Text>
+                    <Text style={{ fontSize: 11, color: '#2563eb', fontWeight: '700' }}>✎ Edit</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
-                    <Text style={styles.meBodyBigVal}>70.5</Text>
+                    <Text style={[styles.meBodyBigVal, !userLoggedWeight && { color: '#94a3b8' }]}>
+                      {userLoggedWeight ? userLoggedWeight : '--'}
+                    </Text>
                     <Text style={styles.meBodyUnit}>kg</Text>
                   </View>
-                  <Text style={styles.meBodySubSuccess}>▼ -3.5 kg from 74.0 kg</Text>
-                  <Text style={styles.meBodySub}>Target: 66.0 kg · BMI 22.4</Text>
-                </View>
+                  <Text style={styles.meBodySubSuccess}>
+                    {userLoggedWeight ? 'Current Logged Weight' : 'Tap to log weight'}
+                  </Text>
+                  <Text style={styles.meBodySub}>
+                    {activeWeightLossGoal
+                      ? `Target: ${activeWeightLossGoal.target_metric || activeWeightLossGoal.name}`
+                      : 'Target: Not set'}
+                  </Text>
+                </TouchableOpacity>
 
                 {/* Resting HR */}
                 <View style={styles.meBodyCard}>
@@ -3649,11 +3669,15 @@ export const HealthScreen: React.FC = () => {
                     <Text style={{ fontSize: 14 }}>❤️</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
-                    <Text style={styles.meBodyBigVal}>48</Text>
+                    <Text style={styles.meBodyBigVal}>
+                      {liveBleBpm !== null ? liveBleBpm : vitals.resting_hr > 0 ? vitals.resting_hr : '--'}
+                    </Text>
                     <Text style={styles.meBodyUnit}>bpm</Text>
                   </View>
-                  <Text style={styles.meBodySubSuccess}>Record Low (Athletic)</Text>
-                  <Text style={styles.meBodySub}>7-Day Avg: 51 bpm</Text>
+                  <Text style={styles.meBodySubSuccess}>
+                    {liveBleBpm !== null ? 'Live BLE Sensor' : vitals.resting_hr > 0 ? 'Resting Baseline' : '--'}
+                  </Text>
+                  <Text style={styles.meBodySub}>Camera / Sensor Telemetry</Text>
                 </View>
 
                 {/* VO2 Max */}
@@ -3663,11 +3687,12 @@ export const HealthScreen: React.FC = () => {
                     <Text style={{ fontSize: 14 }}>🫁</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
-                    <Text style={styles.meBodyBigVal}>52</Text>
+                    <Text style={[styles.meBodyBigVal, { color: '#94a3b8' }]}>--</Text>
                     <Text style={styles.meBodyUnit}>ml/kg/min</Text>
                   </View>
-                  <Text style={styles.meBodySubSuccess}>Superior Range</Text>
-                  <Text style={styles.meBodySub}>Top 5% for Age 34</Text>
+                  <Text style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>
+                    Sync watch with GPS run to calculate
+                  </Text>
                 </View>
 
                 {/* Sleep Baseline */}
@@ -3679,8 +3704,12 @@ export const HealthScreen: React.FC = () => {
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
                     <Text style={styles.meBodyBigVal}>{todaySleepStr}</Text>
                   </View>
-                  <Text style={styles.meBodySubSuccess}>88% Recovery Score</Text>
-                  <Text style={styles.meBodySub}>Deep sleep: 1h 45m · 24m nap</Text>
+                  <Text style={styles.meBodySubSuccess}>
+                    {vitals.sleep_duration_minutes > 0 ? 'Recovery Telemetry' : '--'}
+                  </Text>
+                  <Text style={styles.meBodySub}>
+                    {vitals.sleep_duration_minutes > 0 ? `${todaySleepStr} tracked` : 'Connect watch to log'}
+                  </Text>
                 </View>
               </View>
 
@@ -5085,6 +5114,57 @@ export const HealthScreen: React.FC = () => {
                   <Text style={[styles.outlineBtnText, { color: '#ffffff' }]}>Confirm Nap</Text>
                 </TouchableOpacity>
               </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Weight Input Modal */}
+      <Modal
+        visible={isWeightInputOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsWeightInputOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { maxWidth: 360 }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Log Body Weight</Text>
+              <TouchableOpacity onPress={() => setIsWeightInputOpen(false)} style={styles.modalCloseBtn}>
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 12, color: colors.muted, marginBottom: 12 }}>
+              Enter your current body weight in kilograms:
+            </Text>
+            <TextInput
+              style={[styles.textInput, { fontSize: 18, textAlign: 'center', fontWeight: '700', paddingVertical: 10 }]}
+              placeholder="e.g. 71.5"
+              placeholderTextColor="#94a3b8"
+              keyboardType="numeric"
+              value={tempWeightInput}
+              onChangeText={setTempWeightInput}
+              autoFocus
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <TouchableOpacity
+                style={[styles.outlineBtn, { flex: 1, marginTop: 0 }]}
+                onPress={() => setIsWeightInputOpen(false)}
+              >
+                <Text style={styles.outlineBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.outlineBtn, { flex: 1, marginTop: 0, backgroundColor: colors.accent }]}
+                onPress={() => {
+                  if (tempWeightInput.trim()) {
+                    setUserLoggedWeight(tempWeightInput.trim());
+                    setIsWeightInputOpen(false);
+                    showToast(`Weight updated to ${tempWeightInput.trim()} kg`, 'success');
+                  }
+                }}
+              >
+                <Text style={[styles.outlineBtnText, { color: '#ffffff' }]}>Save</Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>

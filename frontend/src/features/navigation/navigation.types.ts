@@ -42,7 +42,7 @@ export type StandaloneAppMode = 'notes' | 'health' | 'none';
 // 'notes'  -> Standalone Notes App (Notes · Calendar · Settings)
 // 'health' -> Standalone Health App (Health · Calendar · Settings)
 // 'none'   -> Full 12-module workspace
-export const ACTIVE_APP_MODE: StandaloneAppMode = 'notes';
+export const ACTIVE_APP_MODE: StandaloneAppMode = 'health';
 
 export const STANDALONE_HEALTH_MODE: boolean = (ACTIVE_APP_MODE as string) === 'health';
 export const STANDALONE_NOTES_MODE: boolean = (ACTIVE_APP_MODE as string) === 'notes';
