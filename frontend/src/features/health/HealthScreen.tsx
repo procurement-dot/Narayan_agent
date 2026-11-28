@@ -2755,7 +2755,7 @@ export const HealthScreen: React.FC = () => {
                       return (
                         <View key={item.id} style={[styles.protocolCompactItem, isDone && styles.protocolCompactItemDone]}>
                           <View style={styles.protocolCardInner}>
-                            {/* Checkbox, Time, Icon, Full Title & Tag */}
+                            {/* Row 1: Checkbox, Time, Icon, Title, and Action Button */}
                             <View style={styles.protocolItemHeaderRow}>
                               <TouchableOpacity
                                 style={[styles.protocolCompactCheck, isDone && styles.protocolCompactCheckDone]}
@@ -2774,7 +2774,7 @@ export const HealthScreen: React.FC = () => {
                               <Text style={styles.protocolCompactIcon}>{item.icon}</Text>
 
                               <TouchableOpacity
-                                style={{ flex: 1 }}
+                                style={{ flex: 1, minWidth: 0 }}
                                 onPress={() => toggleProtocolItem(item.id)}
                                 activeOpacity={0.7}
                               >
@@ -2788,15 +2788,7 @@ export const HealthScreen: React.FC = () => {
                                 </Text>
                               </TouchableOpacity>
 
-                              {item.tag ? (
-                                <View style={[styles.protocolMicroTag, isDone && { backgroundColor: '#f1f5f9' }]}>
-                                  <Text style={[styles.protocolMicroTagText, isDone && { color: '#94a3b8' }]} numberOfLines={1}>
-                                    {item.tag}
-                                  </Text>
-                                </View>
-                              ) : null}
-
-                              {/* Camera button on all meal items */}
+                              {/* Camera button on meal items */}
                               {isMealItem && (
                                 <TouchableOpacity
                                   style={[
@@ -2815,12 +2807,24 @@ export const HealthScreen: React.FC = () => {
                               )}
                             </View>
 
-                            {/* Active Nutrition Deficit Rollover Notice for Next Meal */}
-                            {hasRollover && (
-                              <View style={styles.mealRolloverNoticePill}>
-                                <Text style={styles.mealRolloverNoticeText}>
-                                  ✦ AI Rollover (+{mealDeficitRollover.shortfallProtein}g Protein): {mealDeficitRollover.suggestion}
-                                </Text>
+                            {/* Row 2: Tag & Nutrition Deficit Rollover Notice */}
+                            {(item.tag || hasRollover) && (
+                              <View style={styles.protocolItemSubRow}>
+                                {item.tag ? (
+                                  <View style={[styles.protocolMicroTag, isDone && { backgroundColor: '#f1f5f9' }]}>
+                                    <Text style={[styles.protocolMicroTagText, isDone && { color: '#94a3b8' }]} numberOfLines={1}>
+                                      {item.tag}
+                                    </Text>
+                                  </View>
+                                ) : null}
+
+                                {hasRollover && (
+                                  <View style={styles.mealRolloverNoticePill}>
+                                    <Text style={styles.mealRolloverNoticeText}>
+                                      ✦ AI Rollover (+{mealDeficitRollover.shortfallProtein}g Pro): {mealDeficitRollover.suggestion}
+                                    </Text>
+                                  </View>
+                                )}
                               </View>
                             )}
                           </View>
@@ -9405,6 +9409,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 3,
     marginLeft: 6,
+    flexShrink: 0,
   },
   mealCameraPillBtnText: {
     fontSize: 10.5,
@@ -9419,7 +9424,8 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    marginTop: 4,
+    marginTop: 2,
+    alignSelf: 'flex-start',
   },
   mealRolloverNoticeText: {
     fontSize: 10.5,
@@ -9431,6 +9437,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    width: '100%',
+  },
+  protocolItemSubRow: {
+    paddingLeft: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 3,
   },
   protocolItemDetailRow: {
     paddingLeft: 28,
@@ -9485,6 +9500,9 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.uiMedium,
     fontWeight: '700',
     color: '#1e293b',
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
   },
   protocolDirectActionText: {
     fontSize: 11.5,
