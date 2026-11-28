@@ -1777,6 +1777,13 @@ export const HealthScreen: React.FC = () => {
     fetchDashboard();
   }, [fetchDashboard]);
 
+  // Today tab is dedicated solely to Self
+  useEffect(() => {
+    if (currentTab === 'today' && selectedPerson !== 'Self') {
+      setSelectedPerson('Self');
+    }
+  }, [currentTab, selectedPerson]);
+
   // Proactive Auto-Sync of Cadence Checkup to NRYN Calendar (Zero-touch)
   useEffect(() => {
     const cadence = FAMILY_CADENCE_DATA[selectedPerson];
@@ -2523,28 +2530,22 @@ export const HealthScreen: React.FC = () => {
         {/* 1. TODAY TAB (V6.9 Quiet Architecture) */}
         {currentTab === 'today' && (
           <View style={styles.n69TodaySection}>
-            {/* Family Profile Switcher in Today Tab */}
+            {/* Dedicated Profile Bar in Today Tab - Self Only */}
             <View style={styles.todayProfileBar}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.todayProfileScroll}>
-                {HEALTH_PROFILES.map((prof) => {
-                  const isSelected = selectedPerson === prof.name;
-                  return (
-                    <TouchableOpacity
-                      key={prof.name}
-                      style={[styles.todayProfilePill, isSelected && styles.todayProfilePillActive]}
-                      onPress={() => setSelectedPerson(prof.name)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.todayProfileSymbol, isSelected && styles.todayProfileSymbolActive]}>
-                        {prof.symbol}
-                      </Text>
-                      <Text style={[styles.todayProfileName, isSelected && styles.todayProfileNameActive]}>
-                        {prof.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+              <View style={styles.todayProfileScroll}>
+                <TouchableOpacity
+                  style={[styles.todayProfilePill, styles.todayProfilePillActive]}
+                  onPress={() => setSelectedPerson('Self')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.todayProfileSymbol, styles.todayProfileSymbolActive]}>
+                    ◉
+                  </Text>
+                  <Text style={[styles.todayProfileName, styles.todayProfileNameActive]}>
+                    Self
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* ALL-IN-ONE DAILY PROTOCOL (Compact & Comprehensive Sutsutit Card) */}
@@ -2566,7 +2567,7 @@ export const HealthScreen: React.FC = () => {
                   </View>
                   {!isDailyProtocolExpanded && (
                     <Text style={styles.protocolCollapsedPreviewText} numberOfLines={1}>
-                      💧 {(todayWaterMl / 1000).toFixed(1)}L · 👟 {vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '6,000'} steps · ⚡ 55m active · Tap to view schedule
+                      💧 {(todayWaterMl / 1000).toFixed(1)}L · 👟 {vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '0'} steps · ⚡ 55m active · Tap to view schedule
                     </Text>
                   )}
                 </View>
@@ -2584,15 +2585,7 @@ export const HealthScreen: React.FC = () => {
                   {/* Dynamic AI Clinical Calibration Subtitle Badge */}
                   <View style={styles.protocolCalibBanner}>
                     <Text style={styles.protocolCalibBannerText} numberOfLines={1}>
-                      {selectedPerson === 'Sulbha'
-                        ? '✦ AI Calibrated: HbA1c 6.2% · Low GI Jowar Thali & Bone Health'
-                        : selectedPerson === 'Girish'
-                        ? '✦ AI Calibrated: Lipid Panel · Low Saturated Fat & Omega-3 Thali'
-                        : selectedPerson === 'Neha'
-                        ? '✦ AI Calibrated: Thyroid & Iron · Micronutrient Balanced Diet'
-                        : selectedPerson === 'Prayan'
-                        ? '✦ AI Calibrated: 6-Yr Growth Velocity · High Calcium & Cow Ghee'
-                        : '✦ AI Calibrated: Marathon Conditioning & Lab Vitals (High Protein)'}
+                      ✦ AI Calibrated: Marathon Conditioning & Lab Vitals (High Protein)
                     </Text>
                   </View>
 
