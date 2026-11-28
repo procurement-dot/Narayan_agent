@@ -2390,9 +2390,14 @@ export const HealthScreen: React.FC = () => {
   };
 
   const getDaysToRace = (dateStr: string) => {
+    if (!dateStr || dateStr.toLowerCase().includes('next')) return '';
     try {
-      const diff = Math.ceil((new Date(dateStr).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-      return diff > 0 ? `${diff} days left` : 'Completed';
+      const targetTime = new Date(dateStr).getTime();
+      if (isNaN(targetTime)) return '';
+      const diff = Math.ceil((targetTime - Date.now()) / (1000 * 60 * 60 * 24));
+      if (diff > 0) return `${diff} days left`;
+      if (diff === 0) return 'Race day today';
+      return '';
     } catch {
       return '';
     }
@@ -3239,150 +3244,148 @@ export const HealthScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
 
-            {isHybridMode && (
-              <View style={styles.goalsHybridNoticeBox}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                  <Text style={{ fontSize: 14 }}>🔥</Text>
-                  <Text style={styles.goalsHybridNoticeTitle}>AI Hybrid Engine Active</Text>
-                </View>
-                <Text style={styles.goalsHybridNoticeText}>
-                  Your training plan automatically combines your race target with calorie-burning fat loss workouts. Run days build marathon stamina while strength days preserve muscle mass and elevate resting metabolism.
-                </Text>
-              </View>
-            )}
-
-            {goals.map((g) => {
-              const daysRemaining = g.date ? getDaysToRace(g.date) : null;
-              const matchedEvent = events.find(
-                (e) =>
-                  g.name.toLowerCase().includes(e.name.toLowerCase()) ||
-                  e.name.toLowerCase().includes(g.name.split(' · ')[0].toLowerCase())
-              );
-
-              const isPrimaryEvent = g.goalType === 'event_primary' || (matchedEvent?.registered && matchedEvent?.eventRole !== 'secondary') || g.id === 'g1' || g.id === 'g-primary';
-              const isSecondaryEvent = g.goalType === 'event_secondary' || (matchedEvent?.registered && matchedEvent?.eventRole === 'secondary') || g.id === 'g-secondary';
-              const isWeightLoss = g.goalType === 'weight_loss' || g.name.toLowerCase().includes('weight') || g.name.toLowerCase().includes('fat') || g.name.toLowerCase().includes('वजन');
-
-              const kicker = isPrimaryEvent
-                ? 'PRIMARY TARGET EVENT'
-                : isSecondaryEvent
-                ? 'SECONDARY PREP EVENT'
-                : isWeightLoss
-                ? 'METABOLIC & WEIGHT LOSS'
-                : 'FITNESS TARGET';
-
-              const activePillLabel = isPrimaryEvent
-                ? 'Primary Active ✓'
-                : isSecondaryEvent
-                ? 'Benchmark Prep ✦'
-                : isWeightLoss
-                ? 'Hybrid Sync 🔥'
-                : 'Active Target ✓';
+            {(() => {
+              const seen = new Set<string>();
+              const uniqueGoals = goals.filter((g) => {
+                const key = g.name.toLowerCase().trim();
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+              });
 
               return (
-                <TouchableOpacity
-                  key={g.id}
-                  style={[
-                    styles.interactiveGoalCard,
-                    isSecondaryEvent && { borderColor: '#c4b5fd', backgroundColor: '#faf5ff' },
-                    isWeightLoss && { borderColor: '#fed7aa', backgroundColor: '#fff7ed' },
-                  ]}
-                  onPress={() => setIsGoalChooserOpen(true)}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.goalHeader}>
-                    <View style={{ flex: 1, paddingRight: 10 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                        <Text
-                          style={[
-                            styles.goalTargetKicker,
-                            isSecondaryEvent && { color: '#7c3aed' },
-                            isWeightLoss && { color: '#ea580c' },
-                          ]}
-                        >
-                          {kicker}
-                        </Text>
-                        <View
-                          style={[
-                            styles.goalActivePill,
-                            isSecondaryEvent && { backgroundColor: '#ede9fe', borderColor: '#c4b5fd' },
-                            isWeightLoss && { backgroundColor: '#ffedd5', borderColor: '#fdba74' },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.goalActivePillText,
-                              isSecondaryEvent && { color: '#6d28d9' },
-                              isWeightLoss && { color: '#c2410c' },
-                            ]}
-                          >
-                            {activePillLabel}
-                          </Text>
-                        </View>
-                      </View>
-                      <Text style={styles.goalTitle}>{g.name}</Text>
-                      <Text style={styles.goalSub}>
-                        {g.category} · Target Date: {g.date} {daysRemaining ? `(${daysRemaining})` : ''}
+                <>
+                  {isHybridMode && (
+                    <View style={styles.goalsHybridSleekPill}>
+                      <Text style={{ fontSize: 13 }}>🔥</Text>
+                      <Text style={styles.goalsHybridSleekText}>
+                        Hybrid Plan: {primaryTargetRace?.name ? primaryTargetRace.name : 'Race Stamina'} + {activeWeightLossGoal?.name || 'Weight Loss'}
                       </Text>
+                    </View>
+                  )}
 
-                      {/* Live Website Badge & Official Link Button */}
-                      {matchedEvent && (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-                          <View style={styles.liveWebsitePill}>
-                            <Text style={styles.liveWebsitePillText}>
-                              🌐 Live from {matchedEvent.source || 'Townscript / IndiaRunning'}
+                  {uniqueGoals.map((g) => {
+                    const daysRemaining = g.date ? getDaysToRace(g.date) : null;
+                    const matchedEvent = events.find(
+                      (e) =>
+                        g.name.toLowerCase().includes(e.name.toLowerCase()) ||
+                        e.name.toLowerCase().includes(g.name.split(' · ')[0].toLowerCase())
+                    );
+
+                    const isPrimaryEvent = g.goalType === 'event_primary' || (matchedEvent?.registered && matchedEvent?.eventRole !== 'secondary') || g.id === 'g1' || g.id === 'g-primary';
+                    const isSecondaryEvent = g.goalType === 'event_secondary' || (matchedEvent?.registered && matchedEvent?.eventRole === 'secondary') || g.id === 'g-secondary';
+                    const isWeightLoss = g.goalType === 'weight_loss' || g.name.toLowerCase().includes('weight') || g.name.toLowerCase().includes('fat') || g.name.toLowerCase().includes('वजन');
+
+                    const kicker = isPrimaryEvent
+                      ? 'PRIMARY TARGET'
+                      : isSecondaryEvent
+                      ? 'SECONDARY BENCHMARK'
+                      : isWeightLoss
+                      ? 'METABOLIC TARGET'
+                      : 'FITNESS TARGET';
+
+                    const activePillLabel = isPrimaryEvent
+                      ? '★ Primary'
+                      : isSecondaryEvent
+                      ? '✦ Benchmark'
+                      : isWeightLoss
+                      ? '🔥 Fat Loss'
+                      : '✓ Active';
+
+                    return (
+                      <TouchableOpacity
+                        key={g.id}
+                        style={[
+                          styles.compactGoalCard,
+                          isSecondaryEvent && { borderColor: '#c4b5fd', backgroundColor: '#faf5ff' },
+                          isWeightLoss && { borderColor: '#fed7aa', backgroundColor: '#fff7ed' },
+                        ]}
+                        onPress={() => setIsGoalChooserOpen(true)}
+                        activeOpacity={0.8}
+                      >
+                        {/* Top row: Kicker + Status Pill & Edit Action */}
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text
+                              style={[
+                                styles.goalTargetKicker,
+                                isSecondaryEvent && { color: '#7c3aed' },
+                                isWeightLoss && { color: '#ea580c' },
+                              ]}
+                            >
+                              {kicker}
+                            </Text>
+                            <View
+                              style={[
+                                styles.goalActivePill,
+                                isSecondaryEvent && { backgroundColor: '#ede9fe', borderColor: '#c4b5fd' },
+                                isWeightLoss && { backgroundColor: '#ffedd5', borderColor: '#fdba74' },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.goalActivePillText,
+                                  isSecondaryEvent && { color: '#6d28d9' },
+                                  isWeightLoss && { color: '#c2410c' },
+                                ]}
+                              >
+                                {activePillLabel}
+                              </Text>
+                            </View>
+                          </View>
+
+                          <View style={styles.compactGoalEditBtn}>
+                            <Text style={styles.compactGoalEditBtnText}>
+                              {isWeightLoss ? '✎ Edit' : 'Switch ▾'}
                             </Text>
                           </View>
-                          {matchedEvent.link && (
+                        </View>
+
+                        {/* Middle: Title & Date / Details */}
+                        <Text style={styles.compactGoalTitle} numberOfLines={1}>{g.name}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
+                          <Text style={styles.compactGoalSub}>
+                            {g.category} · {g.date}{daysRemaining ? ` · ${daysRemaining}` : ''}
+                          </Text>
+                          {matchedEvent?.link && (
                             <TouchableOpacity
-                              style={styles.openOfficialWebBtn}
                               onPress={(e) => {
                                 e.stopPropagation?.();
                                 if (typeof window !== 'undefined') window.open(matchedEvent.link, '_blank');
                               }}
                             >
-                              <Text style={styles.openOfficialWebBtnText}>↗ View Official Race Page</Text>
+                              <Text style={{ fontSize: 11, color: '#0284c7', fontWeight: '600' }}>
+                                [↗ Official Page]
+                              </Text>
                             </TouchableOpacity>
                           )}
                         </View>
-                      )}
-                    </View>
 
-                    {/* Right side: Modern Action Button to Choose/Switch Goal & Category */}
-                    <View style={styles.chooseGoalPillBtn}>
-                      <Text style={styles.chooseGoalPillBtnText}>
-                        {isWeightLoss ? 'Edit Goal ▾' : 'Switch Race / Role ▾'}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Progress Bar & Clean Percentage Metric */}
-                  <View style={styles.goalProgressSection}>
-                    <View style={styles.goalProgressHeaderRow}>
-                      <Text style={styles.goalProgressLabel}>Target Build Progress</Text>
-                      <Text style={styles.goalProgressPercentText}>{g.progress}% Complete</Text>
-                    </View>
-                    <View style={styles.progressBar}>
-                      <View
-                        style={[
-                          styles.progressFill,
-                          isSecondaryEvent && { backgroundColor: '#8b5cf6' },
-                          isWeightLoss && { backgroundColor: '#f97316' },
-                          { width: `${Math.max(g.progress, 10)}%` },
-                        ]}
-                      />
-                    </View>
-                  </View>
-
-                  {/* Bottom helper prompt */}
-                  <View style={styles.goalCardFooter}>
-                    <Text style={styles.goalCardFooterText}>
-                      💡 Click anywhere on this card to customize or switch target event role.
-                    </Text>
-                  </View>
-                </TouchableOpacity>
+                        {/* Bottom: Slim Progress */}
+                        <View style={{ marginTop: 8 }}>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
+                            <Text style={{ fontSize: 10.5, color: '#64748b' }}>Target Progress</Text>
+                            <Text style={{ fontSize: 10.5, fontWeight: '700', color: isWeightLoss ? '#ea580c' : isSecondaryEvent ? '#7c3aed' : '#0f766e' }}>
+                              {g.progress}%
+                            </Text>
+                          </View>
+                          <View style={styles.slimProgressBar}>
+                            <View
+                              style={[
+                                styles.slimProgressFill,
+                                isSecondaryEvent && { backgroundColor: '#8b5cf6' },
+                                isWeightLoss && { backgroundColor: '#f97316' },
+                                { width: `${Math.max(g.progress, 8)}%` },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </>
               );
-            })}
+            })()}
           </View>
         )}
 
@@ -6928,6 +6931,73 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: colors.ink,
     lineHeight: 16,
+  },
+  goalsHybridSleekPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    marginBottom: 10,
+  },
+  goalsHybridSleekText: {
+    fontSize: 12,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#c2410c',
+  },
+  compactGoalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: radii.md,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.02,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  compactGoalEditBtn: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
+  compactGoalEditBtnText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  compactGoalTitle: {
+    fontSize: 15,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  compactGoalSub: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+  },
+  slimProgressBar: {
+    height: 4,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  slimProgressFill: {
+    height: '100%',
+    backgroundColor: '#059669',
+    borderRadius: 2,
   },
   interactiveGoalCard: {
     backgroundColor: '#ffffff',
