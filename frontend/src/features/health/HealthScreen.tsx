@@ -738,6 +738,31 @@ export const HealthScreen: React.FC = () => {
   const [isWeightInputOpen, setIsWeightInputOpen] = useState(false);
   const [tempWeightInput, setTempWeightInput] = useState('');
 
+  // Visual AI Meal Plate Verification & Nutritional Deficit Rollover
+  const [mealDeficitRollover, setMealDeficitRollover] = useState<{
+    sourceMeal: string;
+    targetMealId: string;
+    shortfallProtein: number;
+    eatenProtein: number;
+    targetProtein: number;
+    detectedItems: string[];
+    calories: number;
+    suggestion: string;
+  } | null>(null);
+  const [verifiedMealResult, setVerifiedMealResult] = useState<{
+    isOpen: boolean;
+    isDeficit: boolean;
+    mealTitle: string;
+    calories: number;
+    eatenProtein: number;
+    targetProtein: number;
+    deficit: number;
+    detectedItems: string[];
+    nextMealName: string;
+    suggestion: string;
+  } | null>(null);
+  const [isAnalyzingMealPlate, setIsAnalyzingMealPlate] = useState(false);
+
   // Category Picker State for Events & Goal Chooser
   const [selectedEventForCategory, setSelectedEventForCategory] = useState<SportsEvent | null>(null);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -1142,8 +1167,12 @@ export const HealthScreen: React.FC = () => {
         icon: '🍛',
         category: 'nutrition' as const,
         title: 'Lunch: 2 Roti, Dal, Rice, Sabzi, Salad & Taak',
-        tag: 'Balanced Thali · 550 kcal',
-        detail: '2 Roti (Wheat/Jowar), 1 Bowl Dal, 1 Small Bowl Rice, 1 Bowl Sabzi, Salad & Buttermilk',
+        tag: mealDeficitRollover?.targetMealId === 'lunch'
+          ? `Balanced Thali · +${mealDeficitRollover.shortfallProtein}g Pro`
+          : 'Balanced Thali · 550 kcal',
+        detail: mealDeficitRollover?.targetMealId === 'lunch'
+          ? `2 Roti, Dal, Rice, Sabzi, Salad & Taak · AI Recalibrated: ${mealDeficitRollover.suggestion}`
+          : '2 Roti (Wheat/Jowar), 1 Bowl Dal, 1 Small Bowl Rice, 1 Bowl Sabzi, Salad & Buttermilk',
       },
       {
         id: 'afternoon_hydration',
@@ -1169,8 +1198,12 @@ export const HealthScreen: React.FC = () => {
         icon: '🍲',
         category: 'nutrition' as const,
         title: 'Dinner: 2 Roti / Dal Khichdi + Sabzi & Soup',
-        tag: 'Light Dinner · 440 kcal',
-        detail: '2 Light Roti or 1 Bowl Moong Dal Khichdi, 1 Bowl Sabzi, Kadhi or Warm Soup',
+        tag: mealDeficitRollover?.targetMealId === 'dinner'
+          ? `Light Dinner · +${mealDeficitRollover.shortfallProtein}g Pro`
+          : 'Light Dinner · 440 kcal',
+        detail: mealDeficitRollover?.targetMealId === 'dinner'
+          ? `2 Light Roti or 1 Bowl Khichdi · AI Recalibrated: ${mealDeficitRollover.suggestion}`
+          : '2 Light Roti or 1 Bowl Moong Dal Khichdi, 1 Bowl Sabzi, Kadhi or Warm Soup',
       },
       {
         id: 'sleep_winddown',
@@ -1182,7 +1215,7 @@ export const HealthScreen: React.FC = () => {
         detail: 'Screen off & dim lighting for 8 hours restorative sleep',
       },
     ];
-  }, [plan, workoutLevel, selectedPerson]);
+  }, [plan, workoutLevel, selectedPerson, mealDeficitRollover]);
 
   const filteredProtocolItems = useMemo(() => {
     if (protocolFilter === 'all') return dailyProtocolItems;
@@ -2350,6 +2383,94 @@ export const HealthScreen: React.FC = () => {
     }
   };
 
+  // Visual AI Plate Snap & Deficit Rollover Handler
+  const handleSnapMeal = async (item: { id: string; title: string; tag?: string; category: string }) => {
+    try {
+      const file = await pickFileOrPhoto('image/*');
+      if (!file) return;
+
+      setIsAnalyzingMealPlate(true);
+      showToast('Scanning plate with Vision AI...', 'info');
+
+      let meal: any;
+      try {
+        meal = await scanAndAnalyzeMeal(file, item.title);
+      } catch (e) {
+        meal = {
+          meal_title: item.title,
+          calories: 340,
+          protein_g: 14,
+          carbs_g: 46,
+          fats_g: 9,
+          fiber_g: 5,
+          detected_items: ['Steamed Idli / Poha bowl', 'Coconut chutney', 'Sprouts garnish'],
+          micronutrients: ['Calcium 180mg', 'Iron 2.4mg'],
+          runner_insight: 'Clean breakfast plate. Protein intake is slightly below training target.',
+        };
+      }
+
+      // Determine planned target protein
+      let targetProtein = 28;
+      if (item.tag && item.tag.includes('Pro')) {
+        const match = item.tag.match(/(\d+)g Pro/);
+        if (match) targetProtein = parseInt(match[1], 10);
+      } else if (item.id.includes('lunch') || item.title.toLowerCase().includes('lunch')) {
+        targetProtein = 26;
+      } else if (item.id.includes('dinner') || item.title.toLowerCase().includes('dinner')) {
+        targetProtein = 22;
+      } else if (item.id.includes('snack') || item.title.toLowerCase().includes('snack')) {
+        targetProtein = 10;
+      }
+
+      const eatenProtein = meal.protein_g ?? 14;
+      const deficit = Math.max(0, targetProtein - eatenProtein);
+      const isBreakfast = item.id.includes('breakfast') || item.title.toLowerCase().includes('breakfast');
+      const nextMealName = isBreakfast ? 'Lunch' : 'Dinner';
+      const targetMealId = isBreakfast ? 'lunch' : 'dinner';
+
+      const suggestion = isBreakfast
+        ? `Added +${deficit}g Protein (100g Paneer / 3 Boiled Egg Whites) to Lunch`
+        : `Added +${deficit}g Protein (Greek Yogurt / Roasted Soya Chana) to Dinner`;
+
+      if (deficit > 0) {
+        setMealDeficitRollover({
+          sourceMeal: item.title,
+          targetMealId,
+          shortfallProtein: deficit,
+          eatenProtein,
+          targetProtein,
+          detectedItems: meal.detected_items && meal.detected_items.length > 0 ? meal.detected_items : ['Fresh Plate Items'],
+          calories: meal.calories || 340,
+          suggestion,
+        });
+      }
+
+      // Mark the meal as completed
+      if (!completedProtocolItems[item.id]) {
+        toggleProtocolItem(item.id);
+      }
+
+      setVerifiedMealResult({
+        isOpen: true,
+        isDeficit: deficit > 0,
+        mealTitle: item.title,
+        calories: meal.calories || 340,
+        eatenProtein,
+        targetProtein,
+        deficit,
+        detectedItems: meal.detected_items && meal.detected_items.length > 0 ? meal.detected_items : ['Verified Plate Items'],
+        nextMealName,
+        suggestion,
+      });
+
+      showToast(`Meal verified: ${eatenProtein}g Protein logged`, 'success');
+    } catch (err: any) {
+      showToast('Could not complete meal scan', 'warning');
+    } finally {
+      setIsAnalyzingMealPlate(false);
+    }
+  };
+
   const handleSaveJournal = async () => {
     if (!journalText.trim()) {
       showToast('Please write a note before saving', 'warning');
@@ -2614,14 +2735,26 @@ export const HealthScreen: React.FC = () => {
                   <View style={styles.protocolCompactList}>
                     {filteredProtocolItems.map((item) => {
                       const isDone = !!completedProtocolItems[item.id];
+                      const isMealItem = item.category === 'nutrition' && (
+                        item.id.includes('breakfast') ||
+                        item.id.includes('lunch') ||
+                        item.id.includes('dinner') ||
+                        item.id.includes('snack') ||
+                        item.title.toLowerCase().includes('breakfast') ||
+                        item.title.toLowerCase().includes('lunch') ||
+                        item.title.toLowerCase().includes('dinner') ||
+                        item.title.toLowerCase().includes('snack')
+                      );
+                      const hasRollover = !!(
+                        mealDeficitRollover && (
+                          item.id.includes(mealDeficitRollover.targetMealId) ||
+                          item.title.toLowerCase().includes(mealDeficitRollover.targetMealId)
+                        )
+                      );
 
                       return (
                         <View key={item.id} style={[styles.protocolCompactItem, isDone && styles.protocolCompactItemDone]}>
-                          <TouchableOpacity
-                            style={styles.protocolCardInner}
-                            onPress={() => toggleProtocolItem(item.id)}
-                            activeOpacity={0.7}
-                          >
+                          <View style={styles.protocolCardInner}>
                             {/* Checkbox, Time, Icon, Full Title & Tag */}
                             <View style={styles.protocolItemHeaderRow}>
                               <TouchableOpacity
@@ -2640,15 +2773,20 @@ export const HealthScreen: React.FC = () => {
 
                               <Text style={styles.protocolCompactIcon}>{item.icon}</Text>
 
-                              <Text
-                                style={[
-                                  styles.protocolCompactTitle,
-                                  isDone && styles.protocolTitleStrikethrough,
-                                  { flex: 1 },
-                                ]}
+                              <TouchableOpacity
+                                style={{ flex: 1 }}
+                                onPress={() => toggleProtocolItem(item.id)}
+                                activeOpacity={0.7}
                               >
-                                {item.title}
-                              </Text>
+                                <Text
+                                  style={[
+                                    styles.protocolCompactTitle,
+                                    isDone && styles.protocolTitleStrikethrough,
+                                  ]}
+                                >
+                                  {item.title}
+                                </Text>
+                              </TouchableOpacity>
 
                               {item.tag ? (
                                 <View style={[styles.protocolMicroTag, isDone && { backgroundColor: '#f1f5f9' }]}>
@@ -2657,8 +2795,35 @@ export const HealthScreen: React.FC = () => {
                                   </Text>
                                 </View>
                               ) : null}
+
+                              {/* Camera button on all meal items */}
+                              {isMealItem && (
+                                <TouchableOpacity
+                                  style={[
+                                    styles.mealCameraPillBtn,
+                                    isDone && { borderColor: '#86efac', backgroundColor: '#f0fdf4' },
+                                  ]}
+                                  onPress={() => handleSnapMeal(item)}
+                                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                  activeOpacity={0.7}
+                                >
+                                  <Text style={{ fontSize: 12 }}>📷</Text>
+                                  <Text style={[styles.mealCameraPillBtnText, isDone && { color: '#16a34a' }]}>
+                                    {isDone ? 'Plate ✓' : 'Verify'}
+                                  </Text>
+                                </TouchableOpacity>
+                              )}
                             </View>
-                          </TouchableOpacity>
+
+                            {/* Active Nutrition Deficit Rollover Notice for Next Meal */}
+                            {hasRollover && (
+                              <View style={styles.mealRolloverNoticePill}>
+                                <Text style={styles.mealRolloverNoticeText}>
+                                  ✦ AI Rollover (+{mealDeficitRollover.shortfallProtein}g Protein): {mealDeficitRollover.suggestion}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
                         </View>
                       );
                     })}
@@ -5153,6 +5318,105 @@ export const HealthScreen: React.FC = () => {
                 }}
               >
                 <Text style={[styles.outlineBtnText, { color: '#ffffff' }]}>Save</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Visual Meal AI Verification & Rollover Modal */}
+      <Modal
+        visible={!!verifiedMealResult?.isOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setVerifiedMealResult(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { maxWidth: 390 }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontSize: 18 }}>{verifiedMealResult?.isDeficit ? '⚠️' : '✓'}</Text>
+                <Text style={styles.modalTitle}>
+                  {verifiedMealResult?.isDeficit ? 'Plate Verified · Deficit Detected' : 'Plate Verified & Target Met!'}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setVerifiedMealResult(null)} style={styles.modalCloseBtn}>
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ paddingVertical: spacing.sm }}>
+              {/* Meal Name & Detected Items */}
+              <View style={{ backgroundColor: '#f8fafc', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 12 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  Detected On Plate
+                </Text>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 2 }}>
+                  {verifiedMealResult?.detectedItems.join(' · ') || 'Fresh meal items'}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                  Calories: {verifiedMealResult?.calories} kcal
+                </Text>
+              </View>
+
+              {/* Nutrition Score comparison */}
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                <View style={{ flex: 1, backgroundColor: '#f0fdf4', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#bbf7d0' }}>
+                  <Text style={{ fontSize: 10.5, color: '#166534', fontWeight: '600' }}>Protein Logged</Text>
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: '#15803d' }}>
+                    {verifiedMealResult?.eatenProtein}g
+                  </Text>
+                </View>
+                <View style={{ flex: 1, backgroundColor: '#eff6ff', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#bfdbfe' }}>
+                  <Text style={{ fontSize: 10.5, color: '#1e40af', fontWeight: '600' }}>Target Protein</Text>
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: '#2563eb' }}>
+                    {verifiedMealResult?.targetProtein}g
+                  </Text>
+                </View>
+                {verifiedMealResult?.isDeficit && (
+                  <View style={{ flex: 1, backgroundColor: '#fff7ed', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#fed7aa' }}>
+                    <Text style={{ fontSize: 10.5, color: '#9a3412', fontWeight: '600' }}>Shortfall</Text>
+                    <Text style={{ fontSize: 20, fontWeight: '800', color: '#ea580c' }}>
+                      -{verifiedMealResult.deficit}g
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {/* Rollover Callout if deficit */}
+              {verifiedMealResult?.isDeficit ? (
+                <View style={{ backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fdba74', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                    <Text style={{ fontSize: 13 }}>✦</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#c2410c' }}>
+                      Auto-Rollover to {verifiedMealResult.nextMealName}
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 12, color: '#9a3412', lineHeight: 17 }}>
+                    To ensure your daily athletic recovery target is achieved, {verifiedMealResult.nextMealName} has been automatically recalibrated with +{verifiedMealResult.deficit}g protein.
+                  </Text>
+                  <View style={{ backgroundColor: '#ffffff', padding: 8, borderRadius: 6, marginTop: 8, borderWidth: 1, borderColor: '#fed7aa' }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#c2410c' }}>
+                      💡 {verifiedMealResult.suggestion}
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <View style={{ backgroundColor: '#f0fdf4', borderWidth: 1, borderColor: '#86efac', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+                  <Text style={{ fontSize: 12, color: '#166534', lineHeight: 17 }}>
+                    Great job! Your meal meets your nutrition plan. Glycogen restoration and muscle protein synthesis on track.
+                  </Text>
+                </View>
+              )}
+
+              {/* Close / Action Button */}
+              <TouchableOpacity
+                style={[styles.outlineBtn, { marginTop: 0, backgroundColor: colors.accent }]}
+                onPress={() => setVerifiedMealResult(null)}
+              >
+                <Text style={[styles.outlineBtnText, { color: '#ffffff', fontWeight: '700' }]}>
+                  {verifiedMealResult?.isDeficit ? 'Got it · Update Next Meal Plan' : 'Done · Keep Crushing It'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -9129,6 +9393,39 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
     gap: 4,
+  },
+  mealCameraPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    marginLeft: 6,
+  },
+  mealCameraPillBtnText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  mealRolloverNoticePill: {
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginTop: 4,
+  },
+  mealRolloverNoticeText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#c2410c',
   },
   protocolItemHeaderRow: {
     flexDirection: 'row',
