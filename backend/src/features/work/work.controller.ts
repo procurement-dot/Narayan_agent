@@ -5,7 +5,10 @@ import {
   UpdateProjectSchema,
   AddTaskSchema,
   CreateInvoiceSchema,
+  UpdateInvoiceSchema,
   CreateDealSchema,
+  LogAttendanceSchema,
+  CreateHRTicketSchema,
   UpdateExternalAppUrlSchema,
 } from './work.dto.js';
 
@@ -113,6 +116,27 @@ export const workController = {
     }
   },
 
+  async updateInvoice(req: Request, res: Response) {
+    try {
+      const input = UpdateInvoiceSchema.parse(req.body);
+      const data = await workService.updateInvoice(req.params.id, input);
+      if (!data) return res.status(404).json({ success: false, error: 'Invoice not found' });
+      return res.json({ success: true, data });
+    } catch (err: any) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  },
+
+  async deleteInvoice(req: Request, res: Response) {
+    try {
+      const ok = await workService.deleteInvoice(req.params.id);
+      if (!ok) return res.status(404).json({ success: false, error: 'Invoice not found' });
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  },
+
   async updateInvoiceStatus(req: Request, res: Response) {
     try {
       const { id } = req.params;
@@ -167,6 +191,26 @@ export const workController = {
       return res.json({ success: true, data });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
+    }
+  },
+
+  async logAttendance(req: Request, res: Response) {
+    try {
+      const input = LogAttendanceSchema.parse(req.body);
+      const data = await workService.logAttendance(input);
+      return res.json({ success: true, data });
+    } catch (err: any) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  },
+
+  async createHRTicket(req: Request, res: Response) {
+    try {
+      const input = CreateHRTicketSchema.parse(req.body);
+      const data = await workService.createHRTicket(input);
+      return res.status(201).json({ success: true, data });
+    } catch (err: any) {
+      return res.status(400).json({ success: false, error: err.message });
     }
   },
 

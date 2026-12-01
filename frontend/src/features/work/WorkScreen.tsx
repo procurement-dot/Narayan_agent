@@ -15,7 +15,7 @@ import { useWorkStore } from './work.store';
 import { useNavigationStore, STANDALONE_WORK_MODE } from '../navigation/navigation.store';
 import { useCalendarStore } from '../calendar/calendar.store';
 import { PillTabs } from '../../shared/components/PillTabs';
-import { WorkTab, WorkExternalApp, WorkDeal } from './work.types';
+import { WorkTab, WorkExternalApp, WorkDeal, WorkInvoice } from './work.types';
 import { colors, radii, spacing, typography } from '../../shared/theme/tokens';
 import { useToast } from '../../shared/components/Toast';
 import Svg, { Circle } from 'react-native-svg';
@@ -30,8 +30,15 @@ const WORK_TABS: { id: WorkTab; label: string }[] = [
 ];
 
 const INVOICE_VERTICALS = ['School programmes', 'Events', 'Infra', 'Govt projects'] as const;
+const INVOICE_STATUSES: WorkInvoice['status'][] = ['pending', 'overdue', 'paid'];
 const DEAL_STAGES: WorkDeal['stage'][] = ['lead', 'demo', 'proposal', 'negotiation', 'won'];
+const HR_TICKET_TAGS = ['HR', 'Site', 'Operations', 'Payroll', 'Procurement'] as const;
 type ProjectFilter = 'all' | 'in_progress' | 'delayed' | 'completed';
+
+const getLocalDateStr = (offsetDays = 0): string => {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const getProjectVisualMeta = (proj: {
   id: string;
@@ -143,10 +150,14 @@ export const WorkScreen: React.FC = () => {
     toggleTask,
     addTask,
     createInvoice,
+    updateInvoice,
+    deleteInvoice,
     sendPaymentReminder,
     updateInvoiceStatus,
     createDeal,
     updateDealStage,
+    logAttendance,
+    createHRTicket,
     resolveHRTicket,
     resolveEASignal,
     updateExternalAppUrl,
@@ -161,8 +172,12 @@ export const WorkScreen: React.FC = () => {
   // Modals state
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
   const [showAddInvoiceModal, setShowAddInvoiceModal] = useState(false);
+  const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [showAddDealModal, setShowAddDealModal] = useState(false);
   const [showAddTaskModal, setShowAddTaskModal] = useState<string | null>(null);
+  const [showAttendanceModal, setShowAttendanceModal] = useState(false);
+  const [showAddTicketModal, setShowAddTicketModal] = useState(false);
+  const [reminderModalInvoice, setReminderModalInvoice] = useState<WorkInvoice | null>(null);
 
   // Form states
   const [newProjName, setNewProjName] = useState('');
@@ -184,8 +199,23 @@ export const WorkScreen: React.FC = () => {
   const [newDealNotes, setNewDealNotes] = useState('');
 
   const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskDueDate, setNewTaskDueDate] = useState('');
   const [customUrlInput, setCustomUrlInput] = useState('');
   const [customAppName, setCustomAppName] = useState('');
+
+  const [attPresent, setAttPresent] = useState('');
+  const [attTotal, setAttTotal] = useState('');
+  const [attDeptInfra, setAttDeptInfra] = useState('');
+  const [attDeptCoaches, setAttDeptCoaches] = useState('');
+  const [attDeptEvents, setAttDeptEvents] = useState('');
+  const [attDeptOps, setAttDeptOps] = useState('');
+
+  const [newTicketTitle, setNewTicketTitle] = useState('');
+  const [newTicketDetail, setNewTicketDetail] = useState('');
+  const [newTicketTag, setNewTicketTag] = useState<string>('HR');
+
+  const [reminderPhone, setReminderPhone] = useState('');
+  const [reminderDraftText, setReminderDraftText] = useState('');
 
   // Initial fetch on mount
   useEffect(() => {
@@ -262,25 +292,142 @@ export const WorkScreen: React.FC = () => {
     showToast('Real project created successfully!', 'success');
   };
 
+  const openNewInvoiceModal = () => {
+    setEditingInvoiceId(null);
+    setNewInvNumber('');
+    setNewInvClient('');
+    setNewInvVertical('School programmes');
+    setNewInvAmount('');
+    setNewInvDueDate(getLocalDateStr(7));
+    setNewInvStatus('pending');
+    setShowAddInvoiceModal(true);
+  };
+
+  const openEditInvoiceModal = (inv: WorkInvoice) => {
+    setEditingInvoiceId(inv.id);
+    setNewInvNumber(inv.invoice_number);
+    setNewInvClient(inv.client_name);
+    setNewInvVertical(inv.vertical || 'School programmes');
+    setNewInvAmount(String(inv.amount || ''));
+    setNewInvDueDate(String(inv.due_date || '').slice(0, 10));
+    setNewInvStatus(inv.status);
+    setShowAddInvoiceModal(true);
+  };
+
   const handleCreateInvoiceSubmit = async () => {
     if (!newInvNumber.trim() || !newInvClient.trim() || !newInvAmount.trim()) {
       showToast('Invoice number, client and amount are required', 'error');
       return;
     }
-    await createInvoice({
+    const payload = {
       invoice_number: newInvNumber.trim(),
       client_name: newInvClient.trim(),
       vertical: newInvVertical,
       amount: newInvAmount.trim().startsWith('₹') ? newInvAmount.trim() : `₹${newInvAmount.trim()}`,
-      due_date: newInvDueDate.trim() || new Date().toISOString().split('T')[0],
+      due_date: newInvDueDate.trim() || getLocalDateStr(0),
       status: newInvStatus,
-    });
+    };
+
+    if (editingInvoiceId) {
+      await updateInvoice(editingInvoiceId, payload);
+      showToast(`${payload.invoice_number} updated!`, 'success');
+    } else {
+      await createInvoice(payload);
+      showToast('Real invoice added successfully!', 'success');
+    }
+
+    setEditingInvoiceId(null);
     setNewInvNumber('');
     setNewInvClient('');
     setNewInvAmount('');
     setNewInvDueDate('');
     setShowAddInvoiceModal(false);
-    showToast('Real invoice added successfully!', 'success');
+  };
+
+  const handleDeleteInvoice = async (inv: WorkInvoice) => {
+    await deleteInvoice(inv.id);
+    showToast(`${inv.invoice_number} deleted`, 'info');
+  };
+
+  const handleOpenReminderModal = async (inv: WorkInvoice) => {
+    const res = await sendPaymentReminder(inv.id);
+    setReminderModalInvoice(inv);
+    setReminderPhone('');
+    setReminderDraftText(res.messageDraft);
+  };
+
+  const handleDispatchWhatsAppReminder = () => {
+    const msg = reminderDraftText.trim();
+    if (!msg) return;
+    const digits = reminderPhone.replace(/[^0-9]/g, '');
+    const normalizedPhone = digits.length === 10 ? `91${digits}` : digits;
+    const waUrl = normalizedPhone
+      ? `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    Linking.openURL(waUrl).catch(() => {
+      showToast('Could not open WhatsApp on this device', 'error');
+    });
+    setReminderModalInvoice(null);
+    showToast('Opened WhatsApp with pre-filled reminder', 'success');
+  };
+
+  const handleDispatchEmailReminder = () => {
+    if (!reminderModalInvoice || !reminderDraftText.trim()) return;
+    const subject = `Payment Reminder · Invoice ${reminderModalInvoice.invoice_number} (${reminderModalInvoice.amount})`;
+    const mailUrl = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(reminderDraftText.trim())}`;
+    Linking.openURL(mailUrl).catch(() => {
+      showToast('Could not open email client', 'error');
+    });
+  };
+
+  const handleOpenAttendanceModal = () => {
+    setAttPresent(teamOps?.present_count ? String(teamOps.present_count) : '');
+    setAttTotal(teamOps?.total_staff ? String(teamOps.total_staff) : '');
+    const getDept = (name: string) => {
+      const found = teamOps?.departments?.find((d) => d.name.toLowerCase().includes(name.toLowerCase()));
+      return found ? String(found.count) : '';
+    };
+    setAttDeptInfra(getDept('Infra'));
+    setAttDeptCoaches(getDept('School') || getDept('Coach'));
+    setAttDeptEvents(getDept('Event'));
+    setAttDeptOps(getDept('Ops'));
+    setShowAttendanceModal(true);
+  };
+
+  const handleLogAttendanceSubmit = async () => {
+    const present = parseInt(attPresent, 10);
+    const total = parseInt(attTotal, 10);
+    if (isNaN(present) || isNaN(total) || total <= 0 || present < 0 || present > total) {
+      showToast('Enter valid Present and Total staff numbers', 'error');
+      return;
+    }
+    const departments = [
+      { name: 'Infra', count: parseInt(attDeptInfra, 10) || 0 },
+      { name: 'School programmes', count: parseInt(attDeptCoaches, 10) || 0 },
+      { name: 'Events', count: parseInt(attDeptEvents, 10) || 0 },
+      { name: 'Ops & Admin', count: parseInt(attDeptOps, 10) || 0 },
+    ].filter((d) => d.count > 0);
+
+    await logAttendance({ present_count: present, total_staff: total, departments });
+    setShowAttendanceModal(false);
+    showToast(`Attendance logged: ${present} / ${total}`, 'success');
+  };
+
+  const handleCreateTicketSubmit = async () => {
+    if (!newTicketTitle.trim()) {
+      showToast('Request title is required', 'error');
+      return;
+    }
+    await createHRTicket({
+      title: newTicketTitle.trim(),
+      detail: newTicketDetail.trim() || 'Logged via NRYN Work HR',
+      tag: newTicketTag,
+    });
+    setNewTicketTitle('');
+    setNewTicketDetail('');
+    setNewTicketTag('HR');
+    setShowAddTicketModal(false);
+    showToast('HR / Operational request added!', 'success');
   };
 
   const handleScheduleInCalendar = async (title: string, subtitle: string, detail?: string) => {
@@ -325,11 +472,20 @@ export const WorkScreen: React.FC = () => {
   };
 
   const handleAddTaskSubmit = async (projectId: string) => {
-    if (!newTaskTitle.trim()) return;
-    await addTask(projectId, newTaskTitle.trim());
+    if (!newTaskTitle.trim()) {
+      showToast('Milestone title is required', 'error');
+      return;
+    }
+    await addTask(projectId, newTaskTitle.trim(), newTaskDueDate.trim() || undefined);
     setNewTaskTitle('');
+    setNewTaskDueDate('');
     setShowAddTaskModal(null);
-    showToast('New milestone added', 'success');
+    showToast(
+      newTaskDueDate.trim()
+        ? `Milestone added & synced to Calendar (${newTaskDueDate.trim()})`
+        : 'Milestone saved!',
+      'success'
+    );
   };
 
   const handleSendReminders = async () => {
@@ -338,10 +494,7 @@ export const WorkScreen: React.FC = () => {
       showToast('No overdue invoices pending reminders', 'info');
       return;
     }
-    for (const inv of overdueInvoices) {
-      await sendPaymentReminder(inv.id);
-    }
-    showToast(`Payment reminders dispatched for ${overdueInvoices.length} invoices!`, 'success');
+    await handleOpenReminderModal(overdueInvoices[0]);
   };
 
   const heroPulse = overviewData?.heroPulse;
@@ -816,7 +969,7 @@ export const WorkScreen: React.FC = () => {
               <Text style={styles.sectionTitle}>Invoices & Receivables Queue</Text>
               <TouchableOpacity
                 style={styles.miniAddBtn}
-                onPress={() => setShowAddInvoiceModal(true)}
+                onPress={openNewInvoiceModal}
               >
                 <Text style={styles.miniAddBtnText}>+ Add Invoice</Text>
               </TouchableOpacity>
@@ -830,7 +983,7 @@ export const WorkScreen: React.FC = () => {
                 </Text>
                 <TouchableOpacity
                   style={styles.actionBtn}
-                  onPress={() => setShowAddInvoiceModal(true)}
+                  onPress={openNewInvoiceModal}
                 >
                   <Text style={styles.actionBtnText}>+ Add Invoice</Text>
                 </TouchableOpacity>
@@ -862,28 +1015,39 @@ export const WorkScreen: React.FC = () => {
                       {inv.vertical} · Due: {String(inv.due_date).slice(0, 10)}
                     </Text>
                   </View>
-                  {inv.status !== 'paid' && (
-                    <View style={styles.inlineCardActions}>
-                      <TouchableOpacity
-                        style={styles.inlinePrimaryBtn}
-                        onPress={() => {
-                          updateInvoiceStatus(inv.id, 'paid');
-                          showToast(`${inv.invoice_number} marked as Paid ✓`, 'success');
-                        }}
-                      >
-                        <Text style={styles.inlinePrimaryBtnText}>Mark Paid ✓</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.inlineSecondaryBtn}
-                        onPress={async () => {
-                          await sendPaymentReminder(inv.id);
-                          showToast(`Reminder logged for ${inv.client_name}`, 'info');
-                        }}
-                      >
-                        <Text style={styles.inlineSecondaryBtnText}>Remind ↗</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
+                  <View style={[styles.inlineCardActions, { flexWrap: 'wrap', alignItems: 'center' }]}>
+                    {inv.status !== 'paid' && (
+                      <>
+                        <TouchableOpacity
+                          style={styles.inlinePrimaryBtn}
+                          onPress={() => {
+                            updateInvoiceStatus(inv.id, 'paid');
+                            showToast(`${inv.invoice_number} marked as Paid ✓`, 'success');
+                          }}
+                        >
+                          <Text style={styles.inlinePrimaryBtnText}>Mark Paid ✓</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.inlineSecondaryBtn, { backgroundColor: '#e8f7ee', borderColor: '#bfe5cd' }]}
+                          onPress={() => handleOpenReminderModal(inv)}
+                        >
+                          <Text style={[styles.inlineSecondaryBtnText, { color: '#1b6e3c' }]}>WhatsApp Remind ↗</Text>
+                        </TouchableOpacity>
+                      </>
+                    )}
+                    <TouchableOpacity
+                      style={styles.inlineSecondaryBtn}
+                      onPress={() => openEditInvoiceModal(inv)}
+                    >
+                      <Text style={styles.inlineSecondaryBtnText}>✎ Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.inlineSecondaryBtn, { backgroundColor: '#fdf1ef', borderColor: '#f3d0ca' }]}
+                      onPress={() => handleDeleteInvoice(inv)}
+                    >
+                      <Text style={[styles.inlineSecondaryBtnText, { color: '#b83b2b' }]}>Delete</Text>
+                    </TouchableOpacity>
+                  </View>
                   {inv.reminder_sent_at && (
                     <Text style={styles.reminderSentText}>
                       ✓ Polite reminder sent on {new Date(inv.reminder_sent_at).toLocaleDateString()}
@@ -899,7 +1063,17 @@ export const WorkScreen: React.FC = () => {
         {currentTab === 'hr' && (
           <View style={styles.section}>
             <View style={styles.card}>
-              <Text style={styles.cardKicker}>TEAM & ATTENDANCE</Text>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.cardKicker}>TEAM & ATTENDANCE</Text>
+                <TouchableOpacity
+                  style={styles.miniAddBtn}
+                  onPress={handleOpenAttendanceModal}
+                >
+                  <Text style={styles.miniAddBtnText}>
+                    {teamOps && teamOps.total_staff > 0 ? 'Update Attendance' : '+ Log Attendance'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
               <Text style={styles.kpiValue}>
                 {teamOps && teamOps.total_staff > 0
                   ? `${teamOps.present_count} / ${teamOps.total_staff} Active Today`
@@ -908,7 +1082,7 @@ export const WorkScreen: React.FC = () => {
               <Text style={styles.eaDesc}>
                 {teamOps && teamOps.total_staff > 0
                   ? `${Math.round((teamOps.present_count / teamOps.total_staff) * 100)}% attendance logged today.`
-                  : 'Fictional attendance numbers removed. Log genuine daily team deployment.'}
+                  : 'Tap "+ Log Attendance" above to record today’s genuine team headcount.'}
               </Text>
             </View>
 
@@ -931,11 +1105,25 @@ export const WorkScreen: React.FC = () => {
             )}
 
             {/* Operational Issues & Requests */}
-            <Text style={styles.sectionTitle}>HR & Operational Requests</Text>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>HR & Operational Requests</Text>
+              <TouchableOpacity
+                style={styles.miniAddBtn}
+                onPress={() => setShowAddTicketModal(true)}
+              >
+                <Text style={styles.miniAddBtnText}>+ Add Request</Text>
+              </TouchableOpacity>
+            </View>
             {!teamOps || !teamOps.tickets || teamOps.tickets.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyTitle}>No Pending Operational Requests</Text>
-                <Text style={styles.emptyDesc}>All operational and HR tickets are clear.</Text>
+                <Text style={styles.emptyDesc}>Log leave, hiring, payroll, or site support requests here.</Text>
+                <TouchableOpacity
+                  style={styles.actionBtn}
+                  onPress={() => setShowAddTicketModal(true)}
+                >
+                  <Text style={styles.actionBtnText}>+ Add Request</Text>
+                </TouchableOpacity>
               </View>
             ) : (
               teamOps.tickets.map((t) => (
@@ -1295,12 +1483,18 @@ export const WorkScreen: React.FC = () => {
         </View>
       </Modal>
 
-      {/* MODAL 4: ADD REAL INVOICE */}
+      {/* MODAL 4: ADD / EDIT REAL INVOICE */}
       <Modal visible={showAddInvoiceModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Add Real Invoice</Text>
-            <Text style={styles.projTag}>Register a real client invoice for payment follow-up</Text>
+            <Text style={styles.modalTitle}>
+              {editingInvoiceId ? 'Edit Invoice' : 'Add Real Invoice'}
+            </Text>
+            <Text style={styles.projTag}>
+              {editingInvoiceId
+                ? 'Update invoice details, due date or status'
+                : 'Register a real client invoice for payment follow-up'}
+            </Text>
 
             <Text style={styles.inputLabel}>Invoice Number *</Text>
             <TextInput
@@ -1340,6 +1534,26 @@ export const WorkScreen: React.FC = () => {
               ))}
             </View>
 
+            <Text style={styles.inputLabel}>Status</Text>
+            <View style={styles.dealStagesRow}>
+              {INVOICE_STATUSES.map((st) => (
+                <TouchableOpacity
+                  key={st}
+                  style={[styles.stagePill, newInvStatus === st && styles.stagePillActive]}
+                  onPress={() => setNewInvStatus(st)}
+                >
+                  <Text
+                    style={[
+                      styles.stagePillText,
+                      newInvStatus === st && styles.stagePillTextActive,
+                    ]}
+                  >
+                    {st.toUpperCase()}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
             <Text style={styles.inputLabel}>Amount (₹) *</Text>
             <TextInput
               style={styles.textInput}
@@ -1362,7 +1576,10 @@ export const WorkScreen: React.FC = () => {
             <View style={styles.modalButtonsRow}>
               <TouchableOpacity
                 style={styles.cancelBtn}
-                onPress={() => setShowAddInvoiceModal(false)}
+                onPress={() => {
+                  setShowAddInvoiceModal(false);
+                  setEditingInvoiceId(null);
+                }}
               >
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
@@ -1371,7 +1588,9 @@ export const WorkScreen: React.FC = () => {
                 style={styles.saveBtn}
                 onPress={handleCreateInvoiceSubmit}
               >
-                <Text style={styles.saveBtnText}>Save Invoice</Text>
+                <Text style={styles.saveBtnText}>
+                  {editingInvoiceId ? 'Update Invoice' : 'Save Invoice'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1432,20 +1651,54 @@ export const WorkScreen: React.FC = () => {
         </View>
       </Modal>
 
-      {/* MODAL 6: ADD MILESTONE TO PROJECT */}
+      {/* MODAL 6: ADD MILESTONE TO PROJECT (Works for SIPS + Local Projects) */}
       <Modal visible={!!showAddTaskModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
             <Text style={styles.modalTitle}>Add Milestone / Task</Text>
-            <Text style={styles.projTag}>Enter the milestone to track for this project</Text>
+            <Text style={styles.projTag}>
+              Saved directly to NRYN · Set a due date to auto-sync into Calendar
+            </Text>
 
+            <Text style={styles.inputLabel}>Milestone Title *</Text>
             <TextInput
-              style={[styles.textInput, { marginTop: spacing.md }]}
+              style={styles.textInput}
               value={newTaskTitle}
               onChangeText={setNewTaskTitle}
               placeholder="e.g. Soil testing report completion"
               placeholderTextColor={colors.inkMuted}
             />
+
+            <Text style={styles.inputLabel}>Due Date (Optional · Syncs to Calendar)</Text>
+            <TextInput
+              style={styles.textInput}
+              value={newTaskDueDate}
+              onChangeText={setNewTaskDueDate}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.inkMuted}
+            />
+            <View style={styles.dealStagesRow}>
+              {[
+                { label: 'Today', val: getLocalDateStr(0) },
+                { label: 'Tomorrow', val: getLocalDateStr(1) },
+                { label: 'Clear', val: '' },
+              ].map((opt) => (
+                <TouchableOpacity
+                  key={opt.label}
+                  style={[styles.stagePill, newTaskDueDate === opt.val && opt.val !== '' && styles.stagePillActive]}
+                  onPress={() => setNewTaskDueDate(opt.val)}
+                >
+                  <Text
+                    style={[
+                      styles.stagePillText,
+                      newTaskDueDate === opt.val && opt.val !== '' && styles.stagePillTextActive,
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
 
             <View style={styles.modalButtonsRow}>
               <TouchableOpacity
@@ -1453,6 +1706,7 @@ export const WorkScreen: React.FC = () => {
                 onPress={() => {
                   setShowAddTaskModal(null);
                   setNewTaskTitle('');
+                  setNewTaskDueDate('');
                 }}
               >
                 <Text style={styles.cancelBtnText}>Cancel</Text>
@@ -1532,6 +1786,7 @@ export const WorkScreen: React.FC = () => {
                     ]}
                   >
                     {task.title}
+                    {task.due_date ? ` (${String(task.due_date).slice(0, 10)})` : ''}
                   </Text>
                 </TouchableOpacity>
               ))
@@ -1557,6 +1812,215 @@ export const WorkScreen: React.FC = () => {
                 onPress={() => selectProject(null)}
               >
                 <Text style={styles.saveBtnText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL 8: LOG DAILY TEAM ATTENDANCE */}
+      <Modal visible={showAttendanceModal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>Log Daily Team Attendance</Text>
+            <Text style={styles.projTag}>Updates HR Deployment & Overview Attendance KPI</Text>
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Present Today *</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attPresent}
+                  onChangeText={setAttPresent}
+                  placeholder="e.g. 22"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Total Staff *</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attTotal}
+                  onChangeText={setAttTotal}
+                  placeholder="e.g. 24"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+
+            <Text style={styles.inputLabel}>Vertical Breakdown (Optional)</Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.projTag}>Infra</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attDeptInfra}
+                  onChangeText={setAttDeptInfra}
+                  placeholder="0"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.projTag}>Schools</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attDeptCoaches}
+                  onChangeText={setAttDeptCoaches}
+                  placeholder="0"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.projTag}>Events</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attDeptEvents}
+                  onChangeText={setAttDeptEvents}
+                  placeholder="0"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.projTag}>Ops & Admin</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attDeptOps}
+                  onChangeText={setAttDeptOps}
+                  placeholder="0"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+
+            <View style={styles.modalButtonsRow}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => setShowAttendanceModal(false)}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.saveBtn}
+                onPress={handleLogAttendanceSubmit}
+              >
+                <Text style={styles.saveBtnText}>Save Attendance</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL 9: ADD HR / OPERATIONAL REQUEST */}
+      <Modal visible={showAddTicketModal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>Add HR / Operational Request</Text>
+            <Text style={styles.projTag}>Track leave, hiring, payroll, or site escalation</Text>
+
+            <Text style={styles.inputLabel}>Request Title *</Text>
+            <TextInput
+              style={styles.textInput}
+              value={newTicketTitle}
+              onChangeText={setNewTicketTitle}
+              placeholder="e.g. Site Supervisor leave approval (3 days)"
+              placeholderTextColor={colors.inkMuted}
+            />
+
+            <Text style={styles.inputLabel}>Details</Text>
+            <TextInput
+              style={styles.textInput}
+              value={newTicketDetail}
+              onChangeText={setNewTicketDetail}
+              placeholder="e.g. Replacement assigned at GHMC site"
+              placeholderTextColor={colors.inkMuted}
+            />
+
+            <Text style={styles.inputLabel}>Category</Text>
+            <View style={styles.dealStagesRow}>
+              {HR_TICKET_TAGS.map((tag) => (
+                <TouchableOpacity
+                  key={tag}
+                  style={[styles.stagePill, newTicketTag === tag && styles.stagePillActive]}
+                  onPress={() => setNewTicketTag(tag)}
+                >
+                  <Text style={[styles.stagePillText, newTicketTag === tag && styles.stagePillTextActive]}>
+                    {tag}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.modalButtonsRow}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => setShowAddTicketModal(false)}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.saveBtn}
+                onPress={handleCreateTicketSubmit}
+              >
+                <Text style={styles.saveBtnText}>Add Request</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL 10: WHATSAPP & EMAIL PAYMENT REMINDER */}
+      <Modal visible={!!reminderModalInvoice} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>Send Payment Reminder</Text>
+            <Text style={styles.projTag}>
+              {reminderModalInvoice?.invoice_number} · {reminderModalInvoice?.client_name} · {reminderModalInvoice?.amount}
+            </Text>
+
+            <Text style={styles.inputLabel}>Client WhatsApp Number (Optional)</Text>
+            <TextInput
+              style={styles.textInput}
+              value={reminderPhone}
+              onChangeText={setReminderPhone}
+              placeholder="e.g. 9820012345 (leave blank to pick chat)"
+              placeholderTextColor={colors.inkMuted}
+              keyboardType="phone-pad"
+            />
+
+            <Text style={styles.inputLabel}>Reminder Message</Text>
+            <TextInput
+              style={[styles.textInput, { minHeight: 110, textAlignVertical: 'top' }]}
+              value={reminderDraftText}
+              onChangeText={setReminderDraftText}
+              multiline
+            />
+
+            <View style={styles.modalButtonsRow}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => setReminderModalInvoice(null)}
+              >
+                <Text style={styles.cancelBtnText}>Close</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.cancelBtn, { backgroundColor: '#f1eff7' }]}
+                onPress={handleDispatchEmailReminder}
+              >
+                <Text style={[styles.cancelBtnText, { color: '#4c3882' }]}>Email ✉</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.saveBtn, { backgroundColor: '#1f7a44' }]}
+                onPress={handleDispatchWhatsAppReminder}
+              >
+                <Text style={styles.saveBtnText}>WhatsApp ↗</Text>
               </TouchableOpacity>
             </View>
           </View>

@@ -16,9 +16,24 @@ import {
   UpdateProjectInput,
   AddTaskInput,
   CreateInvoiceInput,
+  UpdateInvoiceInput,
   CreateDealInput,
+  LogAttendanceInput,
+  CreateHRTicketInput,
   UpdateExternalAppUrlInput,
 } from './work.dto.js';
+
+function mergeSipsMilestones(
+  sipsProjects: WorkProject[],
+  milestoneMap: Record<string, Array<{ id: string; title: string; is_completed: boolean; due_date?: string }>>
+): WorkProject[] {
+  return sipsProjects.map((p) => {
+    const localMilestones = milestoneMap[p.id] || [];
+    return localMilestones.length > 0
+      ? { ...p, tasks: [...p.tasks, ...localMilestones] }
+      : p;
+  });
+}
 
 function formatInrCompact(amount: number): string {
   if (!amount || amount <= 0) return '₹0';
@@ -97,7 +112,7 @@ async function synthesizeLiveSignals(
 
 export const workService = {
   async getOverview(): Promise<WorkOverviewData> {
-    const [localProjects, invoices, deals, teamOps, eaSignals, externalApps, sipsProjects, sipsMetrics] = await Promise.all([
+    const [localProjects, invoices, deals, teamOps, eaSignals, externalApps, rawSipsProjects, sipsMetrics, sipsMilestones] = await Promise.all([
       workRepository.getProjects(),
       workRepository.getInvoices(),
       workRepository.getDeals(),
@@ -106,8 +121,10 @@ export const workService = {
       workRepository.getExternalApps(),
       sipsService.getProjects(),
       sipsService.getSummaryMetrics(),
+      workRepository.getSipsMilestones(),
     ]);
 
+    const sipsProjects = mergeSipsMilestones(rawSipsProjects, sipsMilestones);
     const allProjects: WorkProject[] = [...sipsProjects, ...localProjects];
 
     const paidInvoices = invoices.filter((i) => i.status === 'paid');
@@ -229,17 +246,24 @@ export const workService = {
 
   // Projects
   async getProjects(): Promise<WorkProject[]> {
-    const [sipsProjects, localProjects] = await Promise.all([
+    const [rawSipsProjects, localProjects, sipsMilestones] = await Promise.all([
       sipsService.getProjects(),
       workRepository.getProjects(),
+      workRepository.getSipsMilestones(),
     ]);
+    const sipsProjects = mergeSipsMilestones(rawSipsProjects, sipsMilestones);
     return [...sipsProjects, ...localProjects];
   },
 
   async getProject(id: string): Promise<WorkProject | null> {
     if (id.startsWith('sips-')) {
-      const sipsProjects = await sipsService.getProjects();
-      return sipsProjects.find((p) => p.id === id) || null;
+      const [rawSipsProjects, sipsMilestones] = await Promise.all([
+        sipsService.getProjects(),
+        workRepository.getSipsMilestones(id),
+      ]);
+      const found = rawSipsProjects.find((p) => p.id === id);
+      if (!found) return null;
+      return mergeSipsMilestones([found], sipsMilestones)[0];
     }
     return workRepository.getProjectById(id);
   },
@@ -253,10 +277,18 @@ export const workService = {
   },
 
   async addTask(projectId: string, input: AddTaskInput): Promise<WorkProject | null> {
+    if (projectId.startsWith('sips-')) {
+      await workRepository.addTaskToProject(projectId, input);
+      return this.getProject(projectId);
+    }
     return workRepository.addTaskToProject(projectId, input);
   },
 
   async toggleTask(projectId: string, taskId: string): Promise<WorkProject | null> {
+    if (projectId.startsWith('sips-')) {
+      await workRepository.toggleProjectTask(projectId, taskId);
+      return this.getProject(projectId);
+    }
     return workRepository.toggleProjectTask(projectId, taskId);
   },
 
@@ -281,6 +313,14 @@ export const workService = {
     return workRepository.createInvoice(input);
   },
 
+  async updateInvoice(invoiceId: string, input: UpdateInvoiceInput): Promise<WorkInvoice | null> {
+    return workRepository.updateInvoice(invoiceId, input);
+  },
+
+  async deleteInvoice(invoiceId: string): Promise<boolean> {
+    return workRepository.deleteInvoice(invoiceId);
+  },
+
   async updateInvoiceStatus(invoiceId: string, status: WorkInvoice['status']): Promise<WorkInvoice | null> {
     return workRepository.updateInvoiceStatus(invoiceId, status);
   },
@@ -289,12 +329,14 @@ export const workService = {
     const invoice = await workRepository.markReminderSent(invoiceId);
     if (!invoice) throw new Error('Invoice not found');
 
-    const messageDraft = `Dear ${invoice.client_name} Team,\n\nThis is a gentle reminder regarding invoice ${invoice.invoice_number} of ${invoice.amount} which was due on ${invoice.due_date}. We appreciate your support in facilitating prompt clearance.\n\nWarm regards,\nManagement`;
+    const rawDue: any = invoice.due_date;
+    const dueStr = rawDue instanceof Date ? rawDue.toISOString().slice(0, 10) : String(rawDue || '').slice(0, 10);
+    const messageDraft = `Dear ${invoice.client_name} Team,\n\nThis is a gentle reminder regarding invoice *${invoice.invoice_number}* of *${invoice.amount}* due on ${dueStr}.\n\nKindly share payment status or remittance details at your earliest convenience.\n\nWarm regards,\nKinderSports Management`;
 
     return {
       invoice,
       messageDraft,
-      status: 'Reminder dispatched via WhatsApp / Email queue',
+      status: 'Reminder prepared for WhatsApp / Email',
     };
   },
 
@@ -322,6 +364,14 @@ export const workService = {
   // Team & HR
   async getTeamOps(): Promise<WorkTeamOps> {
     return workRepository.getTeamOps();
+  },
+
+  async logAttendance(input: LogAttendanceInput): Promise<WorkTeamOps> {
+    return workRepository.logAttendance(input);
+  },
+
+  async createHRTicket(input: CreateHRTicketInput): Promise<WorkTeamOps> {
+    return workRepository.createHRTicket(input);
   },
 
   async resolveHRTicket(ticketId: string): Promise<WorkTeamOps> {

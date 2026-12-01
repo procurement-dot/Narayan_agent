@@ -17,6 +17,8 @@ workRouter.patch('/projects/:projectId/tasks/:taskId/toggle', workController.tog
 // Commercial Finance
 workRouter.get('/finance', workController.getFinanceSummary);
 workRouter.post('/finance/invoices', workController.createInvoice);
+workRouter.put('/finance/invoices/:id', workController.updateInvoice);
+workRouter.delete('/finance/invoices/:id', workController.deleteInvoice);
 workRouter.post('/finance/invoices/:id/remind', workController.sendPaymentReminder);
 workRouter.patch('/finance/invoices/:id/status', workController.updateInvoiceStatus);
 
@@ -27,6 +29,8 @@ workRouter.patch('/sales/deals/:id/stage', workController.updateDealStage);
 
 // HR & Operations
 workRouter.get('/hr', workController.getTeamOps);
+workRouter.post('/hr/attendance', workController.logAttendance);
+workRouter.post('/hr/tickets', workController.createHRTicket);
 workRouter.patch('/hr/tickets/:id/resolve', workController.resolveHRTicket);
 
 // EA Assistant

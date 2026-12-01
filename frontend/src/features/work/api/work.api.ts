@@ -38,8 +38,11 @@ export const workApi = {
     return res.data?.data;
   },
 
-  async addTask(projectId: string, title: string): Promise<WorkProject> {
-    const res = await apiClient.post(`/work/projects/${projectId}/tasks`, { title });
+  async addTask(projectId: string, title: string, dueDate?: string): Promise<WorkProject> {
+    const res = await apiClient.post(`/work/projects/${projectId}/tasks`, {
+      title,
+      ...(dueDate ? { due_date: dueDate } : {}),
+    });
     return res.data?.data;
   },
 
@@ -81,6 +84,26 @@ export const workApi = {
     return res.data?.data;
   },
 
+  async updateInvoice(
+    invoiceId: string,
+    payload: {
+      invoice_number?: string;
+      client_name?: string;
+      vertical?: string;
+      amount?: string;
+      due_date?: string;
+      status?: 'pending' | 'overdue' | 'paid';
+    }
+  ): Promise<WorkInvoice> {
+    const res = await apiClient.put(`/work/finance/invoices/${invoiceId}`, payload);
+    return res.data?.data;
+  },
+
+  async deleteInvoice(invoiceId: string): Promise<boolean> {
+    const res = await apiClient.delete(`/work/finance/invoices/${invoiceId}`);
+    return Boolean(res.data?.success);
+  },
+
   async updateInvoiceStatus(invoiceId: string, status: WorkInvoice['status']): Promise<WorkInvoice> {
     const res = await apiClient.patch(`/work/finance/invoices/${invoiceId}/status`, { status });
     return res.data?.data;
@@ -116,6 +139,24 @@ export const workApi = {
   // HR
   async getTeamOps(): Promise<WorkTeamOps> {
     const res = await apiClient.get('/work/hr');
+    return res.data?.data;
+  },
+
+  async logAttendance(payload: {
+    total_staff: number;
+    present_count: number;
+    departments?: Array<{ name: string; count: number }>;
+  }): Promise<WorkTeamOps> {
+    const res = await apiClient.post('/work/hr/attendance', payload);
+    return res.data?.data;
+  },
+
+  async createHRTicket(payload: {
+    title: string;
+    detail?: string;
+    tag?: string;
+  }): Promise<WorkTeamOps> {
+    const res = await apiClient.post('/work/hr/tickets', payload);
     return res.data?.data;
   },
 

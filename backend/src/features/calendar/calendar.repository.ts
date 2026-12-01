@@ -262,25 +262,45 @@ export const calendarRepository = {
     const isToday = dateStr === todayStr;
 
     try {
-      // 7a. Work Project Tasks with matching due_date
-      const projTasks = await db.query(
-        `SELECT t.*, p.name as project_name
-         FROM work_project_tasks t
-         JOIN work_projects p ON p.id = t.project_id
-         WHERE t.is_completed = false AND t.due_date IS NOT NULL AND t.due_date::date = $1::date`,
-        [dateStr]
-      );
-      projTasks.forEach((pt: any, idx: number) => {
-        const hour = idx === 0 ? 9 : 10 + idx;
-        addEventSafely({
+      // 7a. Work Project Tasks & SIPS Milestones with matching due_date
+      const [projTasks, sipsDueTasks] = await Promise.all([
+        db.query(
+          `SELECT t.id, t.title, t.created_at, p.name as project_name
+           FROM work_project_tasks t
+           JOIN work_projects p ON p.id = t.project_id
+           WHERE t.is_completed = false AND t.due_date IS NOT NULL AND t.due_date::date = $1::date`,
+          [dateStr]
+        ),
+        workRepository.getAllDueSipsMilestones(dateStr),
+      ]);
+
+      const combinedMilestones = [
+        ...projTasks.map((pt: any) => ({
           id: `work-task-${pt.id}`,
+          title: pt.title,
+          projectName: pt.project_name,
+          created_at: pt.created_at,
+        })),
+        ...sipsDueTasks.map((sm) => ({
+          id: `work-sips-ms-${sm.id}`,
+          title: sm.title,
+          projectName: 'SIPS Site Milestone',
+          created_at: undefined,
+        })),
+      ];
+
+      const milestoneHours = [9, 11, 18, 19, 20];
+      combinedMilestones.forEach((pt, idx) => {
+        const hour = milestoneHours[idx] ?? 20;
+        addEventSafely({
+          id: pt.id,
           user_id: userId,
           date: dateStr,
           start_time: `${String(hour).padStart(2, '0')}:00`,
           end_time: `${String(hour).padStart(2, '0')}:45`,
           title: `📌 ${pt.title}`,
-          subtitle: `Project Milestone · ${pt.project_name}`,
-          detail: `Due on ${dateStr} for project ${pt.project_name}`,
+          subtitle: `Project Milestone · ${pt.projectName}`,
+          detail: `Due on ${dateStr} for ${pt.projectName}`,
           cat: 'peach',
           kind: 'work',
           source: 'work_task',
@@ -524,6 +544,20 @@ export const calendarRepository = {
         [startPattern, endPattern]
       );
       for (const r of workTaskRows) incrementCount(r.day, Number(r.count || 0));
+    } catch (e) {
+      // Ignore
+    }
+
+    try {
+      const sipsMsRows = await db.query(
+        `SELECT due_date::date::text as day, COUNT(*) as count
+         FROM work_sips_milestones
+         WHERE is_completed = false AND due_date IS NOT NULL
+           AND due_date::date >= $1::date AND due_date::date <= $2::date
+         GROUP BY due_date::date`,
+        [startPattern, endPattern]
+      );
+      for (const r of sipsMsRows) incrementCount(r.day, Number(r.count || 0));
     } catch (e) {
       // Ignore
     }
