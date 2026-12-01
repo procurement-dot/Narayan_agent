@@ -10,6 +10,8 @@ import { useSettingsStore } from './settings.store';
 import { useEmailUiStore } from '../email/store/emailUi.store';
 import { lockScreenService } from '../calendar/lockScreen.service';
 import { AppHeader } from '../navigation/AppHeader';
+import { STANDALONE_WORK_MODE } from '../navigation/navigation.store';
+import { apiClient } from '../../shared/api/client';
 import { AiModelChoice } from './settings.types';
 import { colors, radii, spacing, typography } from '../../shared/theme/tokens';
 import { useToast } from '../../shared/components/Toast';
@@ -92,6 +94,16 @@ export const SettingsScreen: React.FC = () => {
       return;
     }
 
+    if (item.id === 'sips') {
+      showToast('SIPS Supabase sync is live & automatic', 'success');
+      return;
+    }
+
+    if (item.id === 'wa_business' && STANDALONE_WORK_MODE) {
+      showToast('WhatsApp Business reminders are ready inside Financial → Invoices', 'info');
+      return;
+    }
+
     toggleConnection(item.id);
     showToast(
       item.connected
@@ -104,9 +116,13 @@ export const SettingsScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <AppHeader
-        kicker="NRYN / YOUR RULES"
+        kicker={STANDALONE_WORK_MODE ? 'NRYN WORK · PREFERENCES' : 'NRYN / YOUR RULES'}
         title="Control what connects."
-        subtitle="Settings, AI models, permissions, spending ledger and reviews."
+        subtitle={
+          STANDALONE_WORK_MODE
+            ? 'Live SIPS sync, Google OAuth, Calendar locks & Work AI runtime.'
+            : 'Settings, AI models, permissions, spending ledger and reviews.'
+        }
       />
 
       <ScrollView
@@ -222,62 +238,79 @@ export const SettingsScreen: React.FC = () => {
             ))}
           </View>
 
-          {/* Usage Ledger */}
-          <View style={styles.ledgerHeader}>
-            <Text style={styles.ledgerTitle}>Usage Ledger</Text>
-            <View style={styles.periodPills}>
-              {(['daily', 'monthly'] as const).map((p) => (
-                <TouchableOpacity
-                  key={p}
-                  style={[
-                    styles.periodPill,
-                    usagePeriod === p && styles.periodPillActive,
-                  ]}
-                  onPress={() => setUsagePeriod(p)}
-                >
-                  <Text
-                    style={[
-                      styles.periodPillText,
-                      usagePeriod === p && styles.periodPillTextActive,
-                    ]}
-                  >
-                    {p}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
+          {/* Usage Ledger (hidden in clean Standalone Work Mode) */}
+          {!STANDALONE_WORK_MODE && (
+            <>
+              <View style={styles.ledgerHeader}>
+                <Text style={styles.ledgerTitle}>Usage Ledger</Text>
+                <View style={styles.periodPills}>
+                  {(['daily', 'monthly'] as const).map((p) => (
+                    <TouchableOpacity
+                      key={p}
+                      style={[
+                        styles.periodPill,
+                        usagePeriod === p && styles.periodPillActive,
+                      ]}
+                      onPress={() => setUsagePeriod(p)}
+                    >
+                      <Text
+                        style={[
+                          styles.periodPillText,
+                          usagePeriod === p && styles.periodPillTextActive,
+                        ]}
+                      >
+                        {p}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
 
-          <View style={styles.statsRow}>
-            <View style={styles.statBox}>
-              <Text style={styles.statVal}>{tokensUsed}</Text>
-              <Text style={styles.statLabel}>Tokens Processed</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statBox}>
-              <Text style={styles.statVal}>₹{costInr.toFixed(2)}</Text>
-              <Text style={styles.statLabel}>Cost (Illustrative)</Text>
-            </View>
-          </View>
+              <View style={styles.statsRow}>
+                <View style={styles.statBox}>
+                  <Text style={styles.statVal}>{tokensUsed}</Text>
+                  <Text style={styles.statLabel}>Tokens Processed</Text>
+                </View>
+                <View style={styles.statDivider} />
+                <View style={styles.statBox}>
+                  <Text style={styles.statVal}>₹{costInr.toFixed(2)}</Text>
+                  <Text style={styles.statLabel}>Cost (Illustrative)</Text>
+                </View>
+              </View>
+            </>
+          )}
         </View>
 
-        {/* Privacy & Sovereignty */}
-        <View style={styles.card}>
-          <Text style={styles.cardKicker}>PRIVACY & DATA SOVEREIGNTY</Text>
-          <Text style={styles.cardTitle}>Local-First Controls</Text>
-          <Text style={styles.privacyDesc}>
-            Per-source opt-out, personal/work boundaries, data export and complete revocation.
-            No password or credential is ever stored without encryption.
-          </Text>
-          <View style={styles.actionsRow}>
-            <TouchableOpacity
-              style={styles.outlineBtn}
-              onPress={() => showToast('Exported JSON archive to Downloads', 'success')}
-            >
-              <Text style={styles.outlineBtnText}>Export Local Archive</Text>
-            </TouchableOpacity>
+        {/* Privacy & Sovereignty OR Work App Status */}
+        {STANDALONE_WORK_MODE ? (
+          <View style={styles.card}>
+            <Text style={styles.cardKicker}>APP & SERVER DIAGNOSTICS</Text>
+            <Text style={styles.cardTitle}>NRYN Work · v1.0.0</Text>
+            <Text style={styles.privacyDesc}>
+              Standalone workspace (`com.nryn.work`) with SIPS real-time portfolio sync, Financial/HR/Sales tracking, and Calendar auto-sync.
+            </Text>
+            <Text style={[styles.connDesc, { marginTop: 8 }]}>
+              Active API Server: {apiClient.defaults.baseURL}
+            </Text>
           </View>
-        </View>
+        ) : (
+          <View style={styles.card}>
+            <Text style={styles.cardKicker}>PRIVACY & DATA SOVEREIGNTY</Text>
+            <Text style={styles.cardTitle}>Local-First Controls</Text>
+            <Text style={styles.privacyDesc}>
+              Per-source opt-out, personal/work boundaries, data export and complete revocation.
+              No password or credential is ever stored without encryption.
+            </Text>
+            <View style={styles.actionsRow}>
+              <TouchableOpacity
+                style={styles.outlineBtn}
+                onPress={() => showToast('Exported JSON archive to Downloads', 'success')}
+              >
+                <Text style={styles.outlineBtnText}>Export Local Archive</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
       </ScrollView>
     </View>
   );

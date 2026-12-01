@@ -151,9 +151,14 @@ export const useWorkStore = create<WorkState>((set, get) => ({
       set({ isLoading: true });
       const data = await workApi.getOverview();
       if (data) {
+        const currentProjects = get().projects;
+        const nextProjects =
+          data.projects && data.projects.length >= currentProjects.length
+            ? data.projects
+            : currentProjects;
         set({
           overviewData: data,
-          projects: data.projects || [],
+          projects: nextProjects,
           externalApps: data.externalApps?.length ? data.externalApps : get().externalApps,
           eaSignals: data.eaSignals || [],
         });

@@ -239,7 +239,7 @@ export const workService = {
       kpis,
       verticalBreakdown,
       eaSignals: unresolvedSignals,
-      projects: allProjects.slice(0, 6),
+      projects: allProjects,
       externalApps: updatedApps,
     };
   },

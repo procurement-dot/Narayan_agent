@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { AiModelChoice, IntegrationConnection } from './settings.types';
-import { INTEGRATION_CONNECTIONS } from './settings.mock';
+import { INTEGRATION_CONNECTIONS, WORK_INTEGRATION_CONNECTIONS } from './settings.mock';
+import { STANDALONE_WORK_MODE } from '../navigation/navigation.store';
 
 interface SettingsState {
   connections: IntegrationConnection[];
@@ -14,7 +15,7 @@ interface SettingsState {
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
-  connections: INTEGRATION_CONNECTIONS,
+  connections: STANDALONE_WORK_MODE ? WORK_INTEGRATION_CONNECTIONS : INTEGRATION_CONNECTIONS,
   selectedModel: 'GPT-6 · Instant',
   usagePeriod: 'daily',
   tokensUsed: 0,
