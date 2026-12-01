@@ -17,7 +17,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   showBack = true,
 }) => {
   const { goBack, openDock, currentSpace } = useNavigationStore();
-  const homeSpace = (ACTIVE_APP_MODE as string) === 'notes' ? 'notes' : (ACTIVE_APP_MODE as string) === 'health' ? 'health' : 'today';
+  const homeSpace =
+    (ACTIVE_APP_MODE as string) === 'notes'
+      ? 'notes'
+      : (ACTIVE_APP_MODE as string) === 'health'
+      ? 'health'
+      : (ACTIVE_APP_MODE as string) === 'work'
+      ? 'work'
+      : 'today';
   const canGoBack = showBack && currentSpace !== homeSpace;
 
   return (

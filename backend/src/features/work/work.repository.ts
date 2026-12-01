@@ -37,6 +37,7 @@ interface WorkDataStructure {
   team_ops: WorkTeamOps;
   ea_signals: WorkEASignal[];
   external_apps: WorkExternalApp[];
+  resolved_synthetic_signals?: string[];
 }
 
 function loadData(): WorkDataStructure {
@@ -244,6 +245,24 @@ export const workRepository = {
     return newInvoice;
   },
 
+  async updateInvoiceStatus(invoiceId: string, status: WorkInvoice['status']): Promise<WorkInvoice | null> {
+    try {
+      const row = await db.queryOne(
+        `UPDATE work_invoices SET status = $2 WHERE id = $1 RETURNING *`,
+        [invoiceId, status]
+      );
+      if (row) return row as WorkInvoice;
+    } catch (err) {}
+
+    const store = loadData();
+    const inv = store.invoices.find((i) => i.id === invoiceId);
+    if (inv) {
+      inv.status = status;
+      saveData(store);
+    }
+    return inv || null;
+  },
+
   async markReminderSent(invoiceId: string): Promise<WorkInvoice | null> {
     try {
       const row = await db.queryOne(
@@ -336,6 +355,26 @@ export const workRepository = {
   },
 
   async resolveHRTicket(ticketId: string): Promise<WorkTeamOps> {
+    try {
+      const row = await db.queryOne('SELECT * FROM work_team_ops ORDER BY log_date DESC LIMIT 1');
+      if (row) {
+        const tickets: any[] = Array.isArray(row.tickets) ? row.tickets : [];
+        const updatedTickets = tickets.map((t: any) =>
+          t.id === ticketId ? { ...t, status: 'resolved' } : t
+        );
+        await db.query(
+          'UPDATE work_team_ops SET tickets = $2::jsonb WHERE id = $1',
+          [row.id, JSON.stringify(updatedTickets)]
+        );
+        return {
+          total_staff: Number(row.total_staff || 0),
+          present_count: Number(row.present_count || 0),
+          departments: [],
+          tickets: updatedTickets,
+        };
+      }
+    } catch (err) {}
+
     const store = loadData();
     const ticket = store.team_ops.tickets.find((t) => t.id === ticketId);
     if (ticket) {
@@ -346,6 +385,11 @@ export const workRepository = {
   },
 
   // EA Signals
+  getResolvedSyntheticIds(): string[] {
+    const store = loadData();
+    return store.resolved_synthetic_signals || [];
+  },
+
   async getEASignals(): Promise<WorkEASignal[]> {
     try {
       const rows = await db.query('SELECT * FROM work_ea_signals WHERE is_resolved = false ORDER BY created_at DESC');
@@ -356,6 +400,23 @@ export const workRepository = {
   },
 
   async resolveEASignal(id: string): Promise<WorkEASignal | null> {
+    if (id.startsWith('sig-')) {
+      const store = loadData();
+      const set = new Set(store.resolved_synthetic_signals || []);
+      set.add(id);
+      store.resolved_synthetic_signals = Array.from(set);
+      saveData(store);
+      return {
+        id,
+        title: 'Resolved action',
+        description: '',
+        source: 'System',
+        category: 'decision',
+        priority: 'medium',
+        is_resolved: true,
+      };
+    }
+
     try {
       const row = await db.queryOne(
         `UPDATE work_ea_signals SET is_resolved = true, resolved_at = NOW() WHERE id = $1 RETURNING *`,

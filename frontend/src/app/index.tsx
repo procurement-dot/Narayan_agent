@@ -1,7 +1,13 @@
 import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigationStore, ACTIVE_APP_MODE, STANDALONE_HEALTH_MODE, STANDALONE_NOTES_MODE } from '../features/navigation/navigation.store';
+import {
+  useNavigationStore,
+  ACTIVE_APP_MODE,
+  STANDALONE_HEALTH_MODE,
+  STANDALONE_NOTES_MODE,
+  STANDALONE_WORK_MODE,
+} from '../features/navigation/navigation.store';
 import { Dock } from '../features/navigation/Dock';
 import { BottomBar } from '../features/navigation/BottomBar';
 import { AskNrynSheet } from '../features/chat/AskNrynSheet';
@@ -31,6 +37,8 @@ export default function Index() {
       navigate('notes');
     } else if (ACTIVE_APP_MODE === 'health') {
       navigate('health');
+    } else if (ACTIVE_APP_MODE === 'work') {
+      navigate('work');
     }
   }, []);
 
@@ -39,6 +47,12 @@ export default function Index() {
       if (currentSpace === 'today') return <CalendarScreen />;
       if (currentSpace === 'settings') return <SettingsScreen />;
       return <NotesScreen />;
+    }
+
+    if (ACTIVE_APP_MODE === 'work') {
+      if (currentSpace === 'today') return <CalendarScreen />;
+      if (currentSpace === 'settings') return <SettingsScreen />;
+      return <WorkScreen />;
     }
 
     switch (currentSpace) {

@@ -36,16 +36,18 @@ export const ALL_DOCK_SPACES: DockSpaceItem[] = [
   { id: 'settings', label: 'Settings', icon: 'settings', color: '#d0cfc7' },
 ];
 
-export type StandaloneAppMode = 'notes' | 'health' | 'none';
+export type StandaloneAppMode = 'notes' | 'health' | 'work' | 'none';
 
 // Change this one flag to switch app modes instantly:
 // 'notes'  -> Standalone Notes App (Notes · Calendar · Settings)
 // 'health' -> Standalone Health App (Health · Calendar · Settings)
+// 'work'   -> Standalone Work App (Work · Calendar · Settings)
 // 'none'   -> Full 12-module workspace
-export const ACTIVE_APP_MODE: StandaloneAppMode = 'health';
+export const ACTIVE_APP_MODE: StandaloneAppMode = 'work';
 
 export const STANDALONE_HEALTH_MODE: boolean = (ACTIVE_APP_MODE as string) === 'health';
 export const STANDALONE_NOTES_MODE: boolean = (ACTIVE_APP_MODE as string) === 'notes';
+export const STANDALONE_WORK_MODE: boolean = (ACTIVE_APP_MODE as string) === 'work';
 
 export const DOCK_SPACES: DockSpaceItem[] =
   (ACTIVE_APP_MODE as string) === 'notes'
@@ -57,6 +59,12 @@ export const DOCK_SPACES: DockSpaceItem[] =
     : (ACTIVE_APP_MODE as string) === 'health'
     ? [
         { id: 'health', label: 'Health', icon: 'activity', color: '#bed4ae' },
+        { id: 'today', label: 'Calendar', icon: 'clock', color: '#eac2a9' },
+        { id: 'settings', label: 'Settings', icon: 'settings', color: '#d0cfc7' },
+      ]
+    : (ACTIVE_APP_MODE as string) === 'work'
+    ? [
+        { id: 'work', label: 'Work', icon: 'briefcase', color: '#a1c1cc' },
         { id: 'today', label: 'Calendar', icon: 'clock', color: '#eac2a9' },
         { id: 'settings', label: 'Settings', icon: 'settings', color: '#d0cfc7' },
       ]

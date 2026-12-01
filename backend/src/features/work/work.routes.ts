@@ -18,6 +18,7 @@ workRouter.patch('/projects/:projectId/tasks/:taskId/toggle', workController.tog
 workRouter.get('/finance', workController.getFinanceSummary);
 workRouter.post('/finance/invoices', workController.createInvoice);
 workRouter.post('/finance/invoices/:id/remind', workController.sendPaymentReminder);
+workRouter.patch('/finance/invoices/:id/status', workController.updateInvoiceStatus);
 
 // Sales Pipeline
 workRouter.get('/sales', workController.getSalesPipeline);

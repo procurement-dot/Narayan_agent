@@ -113,6 +113,21 @@ export const workController = {
     }
   },
 
+  async updateInvoiceStatus(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const { status } = req.body;
+      if (!['pending', 'overdue', 'paid'].includes(status)) {
+        return res.status(400).json({ success: false, error: 'Invalid invoice status' });
+      }
+      const data = await workService.updateInvoiceStatus(id, status);
+      if (!data) return res.status(404).json({ success: false, error: 'Invoice not found' });
+      return res.json({ success: true, data });
+    } catch (err: any) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  },
+
   // Sales
   async getSalesPipeline(_req: Request, res: Response) {
     try {

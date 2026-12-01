@@ -65,6 +65,7 @@ interface WorkState {
     status?: 'pending' | 'overdue' | 'paid';
   }) => Promise<void>;
   sendPaymentReminder: (invoiceId: string) => Promise<string>;
+  updateInvoiceStatus: (invoiceId: string, status: WorkInvoice['status']) => Promise<void>;
   createDeal: (payload: {
     client_name: string;
     deal_value: string;
@@ -73,6 +74,7 @@ interface WorkState {
     notes?: string;
     next_action?: string;
   }) => Promise<void>;
+  updateDealStage: (dealId: string, stage: WorkDeal['stage']) => Promise<void>;
   resolveHRTicket: (ticketId: string) => Promise<void>;
   resolveEASignal: (signalId: string) => Promise<void>;
   updateExternalAppUrl: (appKey: string, url: string, name?: string) => Promise<void>;
@@ -91,22 +93,7 @@ const defaultExternalApps: WorkExternalApp[] = [
       activeProjects: 0,
       onTrack: 0,
       delayed: 0,
-      latestUpdate: 'Live portal connected · Tap Launch below',
-    },
-    is_active: true,
-  },
-  {
-    id: 'ext-second',
-    name: 'Enterprise Operations & Asset Manager',
-    app_key: 'second_app',
-    subtitle: 'Field equipment, turf inventory and supplier billing',
-    tag: 'Operations ERP',
-    deploy_url: '',
-    status: 'connected',
-    summary_metrics: {
-      activeModules: 0,
-      pendingApprovals: 0,
-      latestUpdate: 'Paste your deployed link to connect live',
+      latestUpdate: 'Connecting to live Supabase pulse...',
     },
     is_active: true,
   },
@@ -298,6 +285,18 @@ export const useWorkStore = create<WorkState>((set, get) => ({
     }
   },
 
+  updateInvoiceStatus: async (invoiceId, status) => {
+    set((state) => ({
+      invoices: state.invoices.map((inv) => (inv.id === invoiceId ? { ...inv, status } : inv)),
+    }));
+    try {
+      await workApi.updateInvoiceStatus(invoiceId, status);
+      await Promise.all([get().fetchFinance(), get().fetchOverview()]);
+    } catch (e) {
+      console.warn('updateInvoiceStatus error:', e);
+    }
+  },
+
   createDeal: async (payload) => {
     try {
       const deal = await workApi.createDeal(payload);
@@ -310,6 +309,18 @@ export const useWorkStore = create<WorkState>((set, get) => ({
       }
     } catch (e) {
       console.warn('createDeal error:', e);
+    }
+  },
+
+  updateDealStage: async (dealId, stage) => {
+    set((state) => ({
+      deals: state.deals.map((d) => (d.id === dealId ? { ...d, stage } : d)),
+    }));
+    try {
+      await workApi.updateDealStage(dealId, stage);
+      await Promise.all([get().fetchSales(), get().fetchOverview()]);
+    } catch (e) {
+      console.warn('updateDealStage error:', e);
     }
   },
 
@@ -328,6 +339,7 @@ export const useWorkStore = create<WorkState>((set, get) => ({
 
     try {
       await workApi.resolveHRTicket(ticketId);
+      await get().fetchOverview();
     } catch (e) {
       console.warn('resolveHRTicket error:', e);
     }

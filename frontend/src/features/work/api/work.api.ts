@@ -81,6 +81,11 @@ export const workApi = {
     return res.data?.data;
   },
 
+  async updateInvoiceStatus(invoiceId: string, status: WorkInvoice['status']): Promise<WorkInvoice> {
+    const res = await apiClient.patch(`/work/finance/invoices/${invoiceId}/status`, { status });
+    return res.data?.data;
+  },
+
   // Sales
   async getSalesPipeline(): Promise<{
     pipelineTotal: string;
@@ -100,6 +105,11 @@ export const workApi = {
     next_action?: string;
   }): Promise<WorkDeal> {
     const res = await apiClient.post('/work/sales/deals', payload);
+    return res.data?.data;
+  },
+
+  async updateDealStage(dealId: string, stage: WorkDeal['stage']): Promise<WorkDeal> {
+    const res = await apiClient.patch(`/work/sales/deals/${dealId}/stage`, { stage });
     return res.data?.data;
   },
 

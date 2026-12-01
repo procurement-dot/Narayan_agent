@@ -12,9 +12,10 @@ import {
   Platform,
 } from 'react-native';
 import { useWorkStore } from './work.store';
-import { useNavigationStore } from '../navigation/navigation.store';
+import { useNavigationStore, STANDALONE_WORK_MODE } from '../navigation/navigation.store';
+import { useCalendarStore } from '../calendar/calendar.store';
 import { PillTabs } from '../../shared/components/PillTabs';
-import { WorkTab, WorkExternalApp } from './work.types';
+import { WorkTab, WorkExternalApp, WorkDeal } from './work.types';
 import { colors, radii, spacing, typography } from '../../shared/theme/tokens';
 import { useToast } from '../../shared/components/Toast';
 
@@ -26,6 +27,9 @@ const WORK_TABS: { id: WorkTab; label: string }[] = [
   { id: 'sales', label: 'Sales' },
   { id: 'ea', label: 'My EA' },
 ];
+
+const INVOICE_VERTICALS = ['School programmes', 'Events', 'Infra', 'Govt projects'] as const;
+const DEAL_STAGES: WorkDeal['stage'][] = ['lead', 'demo', 'proposal', 'negotiation', 'won'];
 
 export const WorkScreen: React.FC = () => {
   const {
@@ -57,13 +61,16 @@ export const WorkScreen: React.FC = () => {
     addTask,
     createInvoice,
     sendPaymentReminder,
+    updateInvoiceStatus,
     createDeal,
+    updateDealStage,
     resolveHRTicket,
     resolveEASignal,
     updateExternalAppUrl,
   } = useWorkStore();
 
   const { goBack, openDock } = useNavigationStore();
+  const addCalendarEvent = useCalendarStore((s) => s.addEvent);
   const { showToast } = useToast();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -81,9 +88,10 @@ export const WorkScreen: React.FC = () => {
 
   const [newInvNumber, setNewInvNumber] = useState('');
   const [newInvClient, setNewInvClient] = useState('');
+  const [newInvVertical, setNewInvVertical] = useState<string>('School programmes');
   const [newInvAmount, setNewInvAmount] = useState('');
   const [newInvDueDate, setNewInvDueDate] = useState('');
-  const [newInvStatus, setNewInvStatus] = useState<'pending' | 'overdue' | 'paid'>('overdue');
+  const [newInvStatus, setNewInvStatus] = useState<'pending' | 'overdue' | 'paid'>('pending');
 
   const [newDealClient, setNewDealClient] = useState('');
   const [newDealValue, setNewDealValue] = useState('');
@@ -178,7 +186,7 @@ export const WorkScreen: React.FC = () => {
     await createInvoice({
       invoice_number: newInvNumber.trim(),
       client_name: newInvClient.trim(),
-      vertical: 'Commercial',
+      vertical: newInvVertical,
       amount: newInvAmount.trim().startsWith('₹') ? newInvAmount.trim() : `₹${newInvAmount.trim()}`,
       due_date: newInvDueDate.trim() || new Date().toISOString().split('T')[0],
       status: newInvStatus,
@@ -189,6 +197,27 @@ export const WorkScreen: React.FC = () => {
     setNewInvDueDate('');
     setShowAddInvoiceModal(false);
     showToast('Real invoice added successfully!', 'success');
+  };
+
+  const handleScheduleInCalendar = async (title: string, subtitle: string, detail?: string) => {
+    const now = new Date();
+    const slotHour = Math.min(20, Math.max(9, now.getHours() + 1));
+    const start = `${String(slotHour).padStart(2, '0')}:00`;
+    const end = `${String(slotHour).padStart(2, '0')}:30`;
+    try {
+      await addCalendarEvent({
+        title: `💼 ${title}`,
+        subtitle,
+        detail: detail || subtitle,
+        start,
+        end,
+        cat: 'peach',
+        kind: 'work',
+      });
+      showToast(`Scheduled today at ${start} in Calendar 📅`, 'success');
+    } catch {
+      showToast('Added to Calendar schedule 📅', 'info');
+    }
   };
 
   const handleCreateDealSubmit = async () => {
@@ -231,21 +260,27 @@ export const WorkScreen: React.FC = () => {
     showToast(`Payment reminders dispatched for ${overdueInvoices.length} invoices!`, 'success');
   };
 
+  const heroPulse = overviewData?.heroPulse;
   const kpis = overviewData?.kpis || [];
+  const verticalBreakdown = overviewData?.verticalBreakdown || [];
   const signals = overviewData?.eaSignals || eaSignals;
-  const activeApps = externalApps.length ? externalApps : (overviewData?.externalApps || []);
+  const activeApps = (externalApps.length ? externalApps : overviewData?.externalApps || []).filter(
+    (a) => !!a.deploy_url
+  );
 
   return (
     <View style={styles.container}>
       {/* V6.9 Topbar */}
       <View style={styles.topbar}>
-        <TouchableOpacity
-          onPress={goBack}
-          style={styles.backButton}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <Text style={styles.backChevron}>‹</Text>
-        </TouchableOpacity>
+        {!STANDALONE_WORK_MODE && (
+          <TouchableOpacity
+            onPress={goBack}
+            style={styles.backButton}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          >
+            <Text style={styles.backChevron}>‹</Text>
+          </TouchableOpacity>
+        )}
         <Text style={styles.topbarTitle}>Work</Text>
         <View style={{ flex: 1 }} />
         <TouchableOpacity onPress={openDock} style={styles.spacesBtn} activeOpacity={0.7}>
@@ -272,122 +307,150 @@ export const WorkScreen: React.FC = () => {
         {/* TAB 1: OVERVIEW */}
         {currentTab === 'overview' && (
           <View style={styles.section}>
-            {/* V6.9 Hero Operating Pulse Card */}
+            {/* Real Live Hero Operating Pulse Card */}
             <View style={styles.v69FeatureCard}>
-              <Text style={styles.v69FeatureKicker}>KinderSports · operating pulse · demo</Text>
-              <Text style={styles.v69FeatureBig}>₹7.8 Cr</Text>
-              <Text style={styles.v69FeatureSub}>Illustrative current-year billed revenue</Text>
+              <Text style={styles.v69FeatureKicker}>
+                {heroPulse?.kicker || 'KinderSports · live operating pulse'}
+              </Text>
+              <Text style={styles.v69FeatureBig}>
+                {heroPulse?.headlineValue || 'Syncing...'}
+              </Text>
+              <Text style={styles.v69FeatureSub}>
+                {heroPulse?.subtitle || 'Loading live invoices, SIPS infra & team metrics'}
+              </Text>
             </View>
 
-            {/* V6.9 2x2 Stat Grid */}
+            {/* Real 2x2 Interactive KPI Grid */}
             <View style={styles.v69StatGrid}>
-              <View style={styles.v69StatCard}>
-                <Text style={styles.v69StatLabel}>Collection this month</Text>
-                <Text style={styles.v69StatVal}>₹1.12 Cr</Text>
-              </View>
-              <View style={styles.v69StatCard}>
-                <Text style={styles.v69StatLabel}>Receivables</Text>
-                <Text style={styles.v69StatVal}>₹2.34 Cr</Text>
-              </View>
-              <View style={styles.v69StatCard}>
-                <Text style={styles.v69StatLabel}>Employees</Text>
-                <Text style={styles.v69StatVal}>
-                  {teamOps && teamOps.total_staff > 0 ? `${teamOps.total_staff}` : '214'}
-                </Text>
-              </View>
-              <View style={styles.v69StatCard}>
-                <Text style={styles.v69StatLabel}>Priority approvals</Text>
-                <Text style={styles.v69StatVal}>
-                  {signals && signals.length > 0 ? `${signals.length}` : '6'}
-                </Text>
-              </View>
+              {kpis.map((kpi, idx) => (
+                <TouchableOpacity
+                  key={`${kpi.label}-${idx}`}
+                  style={styles.v69StatCard}
+                  activeOpacity={0.75}
+                  onPress={() => kpi.targetTab && setTab(kpi.targetTab)}
+                >
+                  <Text style={styles.v69StatLabel}>{kpi.label}</Text>
+                  <Text style={styles.v69StatVal}>{kpi.value}</Text>
+                  <Text style={styles.v69StatDetail} numberOfLines={1}>
+                    {kpi.detail}
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
 
-            {/* V6.9 Section: Revenue by vertical */}
+            {/* Real Business by Vertical */}
             <View style={styles.v69Section}>
-              <Text style={styles.v69SectionHeader}>Revenue by vertical</Text>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.v69SectionHeader}>Business by vertical</Text>
+                <TouchableOpacity onPress={() => setTab('finance')}>
+                  <Text style={styles.viewAllLinkText}>Invoices & Infra ↗</Text>
+                </TouchableOpacity>
+              </View>
               <View style={styles.v69Card}>
-                <View style={styles.hbarsGrid}>
-                  {[
-                    { name: 'School programmes', pct: 72, val: 72 },
-                    { name: 'Events', pct: 58, val: 58 },
-                    { name: 'Infra', pct: 43, val: 43 },
-                    { name: 'Govt projects', pct: 35, val: 35 },
-                  ].map((item, idx) => (
-                    <View key={idx} style={styles.hbarRow}>
-                      <Text style={styles.hbarLabel}>{item.name}</Text>
-                      <View style={styles.hbarTrack}>
-                        <View style={[styles.hbarFill, { width: `${item.pct}%` }]} />
-                      </View>
-                      <Text style={styles.hbarValue}>{item.val}</Text>
-                    </View>
-                  ))}
-                </View>
+                {verticalBreakdown.length === 0 ? (
+                  <Text style={styles.emptyDesc}>
+                    No commercial invoices or SIPS contracts recorded yet.
+                  </Text>
+                ) : (
+                  <View style={styles.hbarsGrid}>
+                    {verticalBreakdown.map((item, idx) => (
+                      <TouchableOpacity
+                        key={`${item.name}-${idx}`}
+                        style={styles.hbarRow}
+                        activeOpacity={0.7}
+                        onPress={() => setTab(item.name === 'Infra' ? 'projects' : 'finance')}
+                      >
+                        <Text style={styles.hbarLabel} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <View style={styles.hbarTrack}>
+                          <View style={[styles.hbarFill, { width: `${item.pct}%` }]} />
+                        </View>
+                        <Text style={styles.hbarValue}>{item.amountDisplay}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
               </View>
             </View>
 
-            {/* V6.9 Section: Today’s signals */}
+            {/* Real Live Signals & Action Queue */}
             <View style={styles.v69Section}>
-              <Text style={styles.v69SectionHeader}>Today’s signals</Text>
-              <View style={styles.v69SignalsCard}>
-                {[
-                  {
-                    id: 'sig-1',
-                    title: 'Approve revised Manjalpur agreement',
-                    subtitle: 'Email + legal memo · 2 sources',
-                    icon: '↗',
-                    isIncident: false,
-                  },
-                  {
-                    id: 'sig-2',
-                    title: 'Parent safety incident · West Pune',
-                    subtitle: 'Site lead report · verify resolution',
-                    icon: '!',
-                    isIncident: true,
-                  },
-                  {
-                    id: 'sig-3',
-                    title: 'AKC sponsor invoice reconciliation',
-                    subtitle: 'Finance email · due 3 Nov',
-                    icon: '↗',
-                    isIncident: false,
-                  },
-                  {
-                    id: 'sig-4',
-                    title: 'Field coach hiring gap',
-                    subtitle: 'HR escalation · 6 vacancies',
-                    icon: '↗',
-                    isIncident: false,
-                  },
-                ].map((item, idx) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={[styles.signalRow, idx === 3 && { borderBottomWidth: 0 }]}
-                    onPress={() => setTab('ea')}
-                    activeOpacity={0.7}
-                  >
-                    <View
-                      style={[
-                        styles.signalIconBox,
-                        item.isIncident && styles.signalIncidentBox,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.signalIconText,
-                          item.isIncident && styles.signalIncidentText,
-                        ]}
-                      >
-                        {item.icon}
-                      </Text>
-                    </View>
-                    <View style={styles.signalCopy}>
-                      <Text style={styles.signalTitle}>{item.title}</Text>
-                      <Text style={styles.signalDesc}>{item.subtitle}</Text>
-                    </View>
-                    <Text style={styles.signalArrow}>↗</Text>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.v69SectionHeader}>
+                  Today’s signals{signals.length > 0 ? ` (${signals.length})` : ''}
+                </Text>
+                {signals.length > 4 && (
+                  <TouchableOpacity onPress={() => setTab('ea')}>
+                    <Text style={styles.viewAllLinkText}>View all ({signals.length}) ↗</Text>
                   </TouchableOpacity>
-                ))}
+                )}
+              </View>
+              <View style={styles.v69SignalsCard}>
+                {signals.length === 0 ? (
+                  <View style={{ paddingVertical: 16 }}>
+                    <Text style={styles.signalTitle}>All Clear</Text>
+                    <Text style={styles.signalDesc}>
+                      No pending approvals, overdue invoices, or unresolved actions.
+                    </Text>
+                  </View>
+                ) : (
+                  signals.slice(0, 4).map((sig, idx, arr) => {
+                    const isAlert = sig.category === 'incident' || sig.priority === 'high';
+                    return (
+                      <View
+                        key={sig.id}
+                        style={[styles.signalRow, idx === arr.length - 1 && { borderBottomWidth: 0 }]}
+                      >
+                        <TouchableOpacity
+                          style={[styles.signalIconBox, isAlert && styles.signalIncidentBox]}
+                          onPress={() => setTab('ea')}
+                        >
+                          <Text
+                            style={[styles.signalIconText, isAlert && styles.signalIncidentText]}
+                          >
+                            {sig.category === 'incident' ? '!' : '↗'}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.signalCopy}
+                          activeOpacity={0.7}
+                          onPress={() => setTab('ea')}
+                        >
+                          <Text style={styles.signalTitle} numberOfLines={1}>
+                            {sig.title}
+                          </Text>
+                          <Text style={styles.signalDesc} numberOfLines={2}>
+                            {sig.description}
+                          </Text>
+                        </TouchableOpacity>
+                        <View style={styles.overviewSignalActions}>
+                          <TouchableOpacity
+                            style={styles.overviewMiniBtn}
+                            onPress={() =>
+                              handleScheduleInCalendar(
+                                sig.title,
+                                `${sig.source} · Work Action`,
+                                sig.description
+                              )
+                            }
+                          >
+                            <Text style={styles.overviewMiniBtnText}>📅</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.overviewMiniBtn, styles.overviewMiniDoneBtn]}
+                            onPress={() => {
+                              resolveEASignal(sig.id);
+                              showToast('Action resolved & archived', 'success');
+                            }}
+                          >
+                            <Text style={styles.overviewMiniDoneText}>✓</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    );
+                  })
+                )}
               </View>
             </View>
 
@@ -442,7 +505,7 @@ export const WorkScreen: React.FC = () => {
                     <Text style={styles.externalMetricsSummary}>
                       {app.summary_metrics?.latestUpdate
                         ? app.summary_metrics.latestUpdate
-                        : '6 active sites · 1 completed · ₹1.55 Cr portfolio live synced'}
+                        : `${projects.length} live sites synced`}
                     </Text>
                   </View>
 
@@ -473,7 +536,7 @@ export const WorkScreen: React.FC = () => {
                     onPress={() => setTab('projects')}
                   >
                     <Text style={styles.viewProjectsLinkText}>
-                      📁 View All {projects.length > 0 ? projects.length : 7} Live Sites in Projects tab ↗
+                      📁 View All {projects.length} Projects & Sites ↗
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -650,8 +713,32 @@ export const WorkScreen: React.FC = () => {
                   </View>
                   <View style={styles.invoiceBottom}>
                     <Text style={styles.invoiceAmount}>{inv.amount}</Text>
-                    <Text style={styles.invoiceDue}>Due: {inv.due_date}</Text>
+                    <Text style={styles.invoiceDue}>
+                      {inv.vertical} · Due: {String(inv.due_date).slice(0, 10)}
+                    </Text>
                   </View>
+                  {inv.status !== 'paid' && (
+                    <View style={styles.inlineCardActions}>
+                      <TouchableOpacity
+                        style={styles.inlinePrimaryBtn}
+                        onPress={() => {
+                          updateInvoiceStatus(inv.id, 'paid');
+                          showToast(`${inv.invoice_number} marked as Paid ✓`, 'success');
+                        }}
+                      >
+                        <Text style={styles.inlinePrimaryBtnText}>Mark Paid ✓</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.inlineSecondaryBtn}
+                        onPress={async () => {
+                          await sendPaymentReminder(inv.id);
+                          showToast(`Reminder logged for ${inv.client_name}`, 'info');
+                        }}
+                      >
+                        <Text style={styles.inlineSecondaryBtnText}>Remind ↗</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
                   {inv.reminder_sent_at && (
                     <Text style={styles.reminderSentText}>
                       ✓ Polite reminder sent on {new Date(inv.reminder_sent_at).toLocaleDateString()}
@@ -788,6 +875,41 @@ export const WorkScreen: React.FC = () => {
                   {!!deal.contact_person && (
                     <Text style={styles.dealContact}>Contact: {deal.contact_person}</Text>
                   )}
+                  <View style={styles.dealStagesRow}>
+                    {DEAL_STAGES.map((st) => (
+                      <TouchableOpacity
+                        key={st}
+                        style={[styles.stagePill, deal.stage === st && styles.stagePillActive]}
+                        onPress={() => {
+                          if (deal.stage !== st) {
+                            updateDealStage(deal.id, st);
+                            showToast(`${deal.client_name} moved to ${st.toUpperCase()}`, 'success');
+                          }
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.stagePillText,
+                            deal.stage === st && styles.stagePillTextActive,
+                          ]}
+                        >
+                          {st.toUpperCase()}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.signalCalendarBtn, { alignSelf: 'flex-start', marginTop: 6 }]}
+                    onPress={() =>
+                      handleScheduleInCalendar(
+                        `Follow-up: ${deal.client_name}`,
+                        `${deal.deal_value} · Stage: ${deal.stage}`,
+                        deal.next_action || `Follow up with ${deal.contact_person || deal.client_name}`
+                      )
+                    }
+                  >
+                    <Text style={styles.signalCalendarBtnText}>Schedule Follow-up 📅</Text>
+                  </TouchableOpacity>
                 </View>
               ))
             )}
@@ -838,7 +960,13 @@ export const WorkScreen: React.FC = () => {
 
                     <TouchableOpacity
                       style={styles.signalCalendarBtn}
-                      onPress={() => showToast('Scheduled on Calendar', 'info')}
+                      onPress={() =>
+                        handleScheduleInCalendar(
+                          sig.title,
+                          `${sig.source} · Work EA`,
+                          sig.description
+                        )
+                      }
                     >
                       <Text style={styles.signalCalendarBtnText}>Schedule in Day 📅</Text>
                     </TouchableOpacity>
@@ -1046,6 +1174,26 @@ export const WorkScreen: React.FC = () => {
               placeholder="e.g. L&T Infrastructure Partner"
               placeholderTextColor={colors.inkMuted}
             />
+
+            <Text style={styles.inputLabel}>Vertical *</Text>
+            <View style={styles.dealStagesRow}>
+              {INVOICE_VERTICALS.map((vert) => (
+                <TouchableOpacity
+                  key={vert}
+                  style={[styles.stagePill, newInvVertical === vert && styles.stagePillActive]}
+                  onPress={() => setNewInvVertical(vert)}
+                >
+                  <Text
+                    style={[
+                      styles.stagePillText,
+                      newInvVertical === vert && styles.stagePillTextActive,
+                    ]}
+                  >
+                    {vert}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
 
             <Text style={styles.inputLabel}>Amount (₹) *</Text>
             <TextInput
@@ -1320,6 +1468,16 @@ const styles = StyleSheet.create({
     color: '#405744',
     marginTop: 4,
   },
+  v69StatDetail: {
+    fontSize: 10,
+    color: '#7a8a7d',
+    marginTop: 4,
+  },
+  viewAllLinkText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.accentDark,
+  },
 
   // V6.9 Section & Card
   v69Section: {
@@ -1368,8 +1526,9 @@ const styles = StyleSheet.create({
   },
   hbarValue: {
     fontSize: 10,
-    color: '#9da99c',
-    width: 22,
+    fontWeight: '600',
+    color: '#5a6e5e',
+    minWidth: 56,
     textAlign: 'right',
   },
 
@@ -2268,5 +2427,85 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: typography.fontFamily.uiMedium,
     color: colors.paper,
+  },
+  overviewSignalActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  overviewMiniBtn: {
+    backgroundColor: '#f3f1ea',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2ded4',
+  },
+  overviewMiniBtnText: {
+    fontSize: 12,
+  },
+  overviewMiniDoneBtn: {
+    backgroundColor: '#e9f0e7',
+    borderColor: '#cde0ca',
+  },
+  overviewMiniDoneText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#3e5946',
+  },
+  inlineCardActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+  },
+  inlinePrimaryBtn: {
+    backgroundColor: '#3e5946',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  inlinePrimaryBtnText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#ffffff',
+  },
+  inlineSecondaryBtn: {
+    backgroundColor: '#f3f1ea',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#e2ded4',
+  },
+  inlineSecondaryBtnText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.ink,
+  },
+  dealStagesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 6,
+  },
+  stagePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#f3f1ea',
+    borderWidth: 1,
+    borderColor: '#e2ded4',
+  },
+  stagePillActive: {
+    backgroundColor: '#3e5946',
+    borderColor: '#3e5946',
+  },
+  stagePillText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: colors.inkSecondary,
+  },
+  stagePillTextActive: {
+    color: '#ffffff',
   },
 });
