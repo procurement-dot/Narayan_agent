@@ -10,7 +10,11 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useCalendarStore } from './calendar.store';
-import { useNavigationStore, STANDALONE_NOTES_MODE } from '../navigation/navigation.store';
+import {
+  useNavigationStore,
+  STANDALONE_NOTES_MODE,
+  STANDALONE_WORK_MODE,
+} from '../navigation/navigation.store';
 import { CalendarEvent } from './calendar.types';
 import { useToast } from '../../shared/components/Toast';
 import { lockScreenService } from './lockScreen.service';
@@ -275,7 +279,7 @@ export const CalendarScreen: React.FC = () => {
   // Critical Health & Rhythm Approvals State
   const [isApprovalsOpen, setIsApprovalsOpen] = useState(false);
   const [pendingApprovals, setPendingApprovals] = useState<CriticalApprovalItem[]>(
-    STANDALONE_NOTES_MODE ? NOTES_CRITICAL_APPROVALS : INITIAL_CRITICAL_APPROVALS
+    STANDALONE_NOTES_MODE || STANDALONE_WORK_MODE ? NOTES_CRITICAL_APPROVALS : INITIAL_CRITICAL_APPROVALS
   );
 
   const handleAcceptApproval = async (item: CriticalApprovalItem) => {
@@ -366,6 +370,7 @@ export const CalendarScreen: React.FC = () => {
     let emailTasks = 0;
     let notesItems = 0;
     let healthItems = 0;
+    let workItems = 0;
     let googleItems = 0;
 
     for (const e of events) {
@@ -373,6 +378,7 @@ export const CalendarScreen: React.FC = () => {
       else if (e.source === 'email_proposal') emailTasks++;
       else if (e.source === 'notes_mom' || e.source === 'notes_action') notesItems++;
       else if (e.source === 'health_event') healthItems++;
+      else if (e.source === 'work_task') workItems++;
       else if (e.source === 'google_calendar') googleItems++;
     }
 
@@ -381,8 +387,9 @@ export const CalendarScreen: React.FC = () => {
       emailTasks,
       notesItems,
       healthItems,
+      workItems,
       googleItems,
-      total: meetings + emailTasks + notesItems + healthItems + googleItems,
+      total: meetings + emailTasks + notesItems + healthItems + workItems + googleItems,
     };
   }, [events]);
 
@@ -592,20 +599,22 @@ export const CalendarScreen: React.FC = () => {
                 )}
               </TouchableOpacity>
 
-              {/* Critical Approvals Bell Button */}
-              <TouchableOpacity
-                style={styles.bellHeaderBtn}
-                onPress={() => setIsApprovalsOpen(true)}
-                activeOpacity={0.7}
-                accessibilityLabel="Critical Health & Rhythm Approvals"
-              >
-                <Text style={styles.bellIconText}>🔔</Text>
-                {pendingApprovals.length > 0 && (
-                  <View style={styles.bellBadge}>
-                    <Text style={styles.bellBadgeText}>{pendingApprovals.length}</Text>
-                  </View>
-                )}
-              </TouchableOpacity>
+              {/* Critical Approvals Bell Button (Health mode only) */}
+              {!STANDALONE_WORK_MODE && !STANDALONE_NOTES_MODE && (
+                <TouchableOpacity
+                  style={styles.bellHeaderBtn}
+                  onPress={() => setIsApprovalsOpen(true)}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Critical Health & Rhythm Approvals"
+                >
+                  <Text style={styles.bellIconText}>🔔</Text>
+                  {pendingApprovals.length > 0 && (
+                    <View style={styles.bellBadge}>
+                      <Text style={styles.bellBadgeText}>{pendingApprovals.length}</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         </View>
@@ -641,6 +650,13 @@ export const CalendarScreen: React.FC = () => {
               <View style={[styles.moduleSignalPill, { backgroundColor: '#ecf3ee', borderColor: '#89aa94' }]}>
                 <Text style={[styles.moduleSignalText, { color: '#386345' }]}>
                   🏃 {crossModuleCounts.healthItems} Health
+                </Text>
+              </View>
+            )}
+            {crossModuleCounts.workItems > 0 && (
+              <View style={[styles.moduleSignalPill, { backgroundColor: '#fcf1ec', borderColor: '#d4805c' }]}>
+                <Text style={[styles.moduleSignalText, { color: '#b35d38' }]}>
+                  💼 {crossModuleCounts.workItems} Work Synced
                 </Text>
               </View>
             )}
@@ -789,6 +805,11 @@ export const CalendarScreen: React.FC = () => {
                     {e.source === 'health_event' && (
                       <View style={styles.tagHealth}>
                         <Text style={styles.tagHealthText}>🏃 Health</Text>
+                      </View>
+                    )}
+                    {e.source === 'work_task' && (
+                      <View style={styles.tagHealth}>
+                        <Text style={styles.tagHealthText}>💼 Work</Text>
                       </View>
                     )}
                   </View>
@@ -955,6 +976,11 @@ export const CalendarScreen: React.FC = () => {
                         <Text style={[styles.tagGoogleMiniText, { color: '#386345' }]}>🏃 Health</Text>
                       </View>
                     )}
+                    {item.source === 'work_task' && (
+                      <View style={[styles.tagGoogleMini, { backgroundColor: '#ecf3ee', borderColor: '#89aa94' }]}>
+                        <Text style={[styles.tagGoogleMiniText, { color: '#386345' }]}>💼 Work</Text>
+                      </View>
+                    )}
                   </TouchableOpacity>
                 ))
               ) : (
@@ -1077,6 +1103,8 @@ export const CalendarScreen: React.FC = () => {
                     ? '📝 Action item from Meeting MoM'
                     : selectedEvent.source === 'health_event'
                     ? '🏃 Sports event from Health module'
+                    : selectedEvent.source === 'work_task'
+                    ? '💼 Auto-synced from Work'
                     : '🌿 Rhythm item'}
                 </Text>
               </View>
@@ -1100,13 +1128,15 @@ export const CalendarScreen: React.FC = () => {
                 </TouchableOpacity>
               )}
 
-              <TouchableOpacity style={styles.deleteBtn} onPress={handleDeleteSelected}>
-                <Text style={styles.deleteBtnText}>
-                  {selectedEvent?.source?.startsWith('email_') || selectedEvent?.source?.startsWith('notes_')
-                    ? 'Dismiss'
-                    : 'Delete task'}
-                </Text>
-              </TouchableOpacity>
+              {selectedEvent?.source !== 'work_task' && (
+                <TouchableOpacity style={styles.deleteBtn} onPress={handleDeleteSelected}>
+                  <Text style={styles.deleteBtnText}>
+                    {selectedEvent?.source?.startsWith('email_') || selectedEvent?.source?.startsWith('notes_')
+                      ? 'Dismiss'
+                      : 'Delete task'}
+                  </Text>
+                </TouchableOpacity>
+              )}
 
               <TouchableOpacity style={styles.doneBtn} onPress={() => selectEvent(null)}>
                 <Text style={styles.doneBtnText}>Close</Text>

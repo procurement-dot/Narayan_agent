@@ -1,5 +1,5 @@
 import { CalendarEvent, MonthOverview } from './calendar.types';
-import { STANDALONE_NOTES_MODE } from '../navigation/navigation.store';
+import { STANDALONE_NOTES_MODE, STANDALONE_WORK_MODE } from '../navigation/navigation.store';
 
 const getNotesEventsForDate = (dateStr: string): CalendarEvent[] => [
   {
@@ -34,6 +34,10 @@ export function getEventsForDate(dateStr: string): CalendarEvent[] {
   // If running in Standalone Notes App Mode, return meeting & task events
   if (STANDALONE_NOTES_MODE) {
     return getNotesEventsForDate(dateStr);
+  }
+  // If running in Standalone Work App Mode, never fall back to Health mock routines
+  if (STANDALONE_WORK_MODE) {
+    return [];
   }
 
   let dayOfWeek = 1; // Default Monday

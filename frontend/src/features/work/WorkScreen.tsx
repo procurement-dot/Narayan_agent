@@ -510,18 +510,6 @@ export const WorkScreen: React.FC = () => {
                         </TouchableOpacity>
                         <View style={styles.overviewSignalActions}>
                           <TouchableOpacity
-                            style={styles.overviewMiniBtn}
-                            onPress={() =>
-                              handleScheduleInCalendar(
-                                sig.title,
-                                `${sig.source} · Work Action`,
-                                sig.description
-                              )
-                            }
-                          >
-                            <Text style={styles.overviewMiniBtnText}>📅</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
                             style={[styles.overviewMiniBtn, styles.overviewMiniDoneBtn]}
                             onPress={() => {
                               resolveEASignal(sig.id);
@@ -777,18 +765,6 @@ export const WorkScreen: React.FC = () => {
                           </View>
 
                           <View style={styles.projFooterActions}>
-                            <TouchableOpacity
-                              style={styles.projMiniActionBtn}
-                              onPress={() =>
-                                handleScheduleInCalendar(
-                                  `Site review: ${proj.name}`,
-                                  `${meta.locationText} · ${proj.tag}`,
-                                  proj.next_action
-                                )
-                              }
-                            >
-                              <Text style={styles.projMiniActionText}>📅</Text>
-                            </TouchableOpacity>
                             <TouchableOpacity
                               style={styles.projMiniActionBtn}
                               onPress={() => setShowAddTaskModal(proj.id)}
