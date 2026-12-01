@@ -18,6 +18,7 @@ import { PillTabs } from '../../shared/components/PillTabs';
 import { WorkTab, WorkExternalApp, WorkDeal } from './work.types';
 import { colors, radii, spacing, typography } from '../../shared/theme/tokens';
 import { useToast } from '../../shared/components/Toast';
+import Svg, { Circle } from 'react-native-svg';
 
 const WORK_TABS: { id: WorkTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -30,6 +31,88 @@ const WORK_TABS: { id: WorkTab; label: string }[] = [
 
 const INVOICE_VERTICALS = ['School programmes', 'Events', 'Infra', 'Govt projects'] as const;
 const DEAL_STAGES: WorkDeal['stage'][] = ['lead', 'demo', 'proposal', 'negotiation', 'won'];
+type ProjectFilter = 'all' | 'in_progress' | 'delayed' | 'completed';
+
+const getProjectVisualMeta = (proj: {
+  id: string;
+  tag?: string;
+  subtitle?: string;
+  progress: number;
+  status: string;
+}) => {
+  const isCompleted = proj.progress >= 100 || proj.status === 'completed';
+  const isInProgress = !isCompleted && proj.progress > 0;
+  const statusKey: Exclude<ProjectFilter, 'all'> = isCompleted
+    ? 'completed'
+    : isInProgress
+    ? 'in_progress'
+    : 'delayed';
+
+  const statusLabel = isCompleted ? 'Completed' : isInProgress ? 'In Progress' : '0% · Review';
+  const accentColor = isCompleted ? '#2e7d32' : isInProgress ? '#d97706' : '#c85a49';
+  const badgeBg = isCompleted ? '#e6f4ea' : isInProgress ? '#fef3c7' : '#fbeeec';
+  const badgeText = isCompleted ? '#1e6b34' : isInProgress ? '#b45309' : '#b83b2b';
+
+  const upperTag = (proj.tag || '').toUpperCase();
+  let sportIcon = '🏗️';
+  if (upperTag.includes('BADMINTON')) sportIcon = '🏸';
+  else if (upperTag.includes('BASKETBALL')) sportIcon = '🏀';
+  else if (upperTag.includes('FOOTBALL')) sportIcon = '⚽';
+  else if (upperTag.includes('FUTSAL') || upperTag.includes('PICKLEBALL')) sportIcon = '🥅';
+  else if (upperTag.includes('CAFE') || upperTag.includes('CONTAINER')) sportIcon = '☕';
+
+  const locationText = (proj.subtitle || '').split(' · ')[0] || 'Site';
+  const isSips = proj.id.startsWith('sips-');
+
+  return { statusKey, statusLabel, accentColor, badgeBg, badgeText, sportIcon, locationText, isSips };
+};
+
+const ProjectProgressRing: React.FC<{ progress: number; color: string }> = ({ progress, color }) => {
+  const size = 46;
+  const strokeWidth = 4;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const pct = Math.min(100, Math.max(0, progress));
+  const strokeDashoffset = circumference - (pct / 100) * circumference;
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size}>
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke="#e8ede6"
+          strokeWidth={strokeWidth}
+          fill="none"
+        />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={color}
+          strokeWidth={strokeWidth}
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={strokeDashoffset}
+          strokeLinecap="round"
+          rotation="-90"
+          origin={`${size / 2}, ${size / 2}`}
+          fill="none"
+        />
+      </Svg>
+      <Text
+        style={{
+          position: 'absolute',
+          fontSize: pct === 100 ? 10 : 11,
+          fontWeight: '700',
+          color,
+        }}
+      >
+        {pct}%
+      </Text>
+    </View>
+  );
+};
 
 export const WorkScreen: React.FC = () => {
   const {
@@ -73,6 +156,7 @@ export const WorkScreen: React.FC = () => {
   const addCalendarEvent = useCalendarStore((s) => s.addEvent);
   const { showToast } = useToast();
   const [refreshing, setRefreshing] = useState(false);
+  const [projectFilter, setProjectFilter] = useState<ProjectFilter>('all');
 
   // Modals state
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
@@ -546,96 +630,181 @@ export const WorkScreen: React.FC = () => {
         )}
 
         {/* TAB 2: PROJECTS */}
-        {currentTab === 'projects' && (
-          <View style={styles.section}>
-            {/* Projects Hero Card */}
-            <View style={styles.projectsHeroCard}>
-              <Text style={styles.projectsHeroKicker}>Live project portfolio · SIPS synced</Text>
-              <Text style={styles.projectsHeroBig}>{projects.length} projects</Text>
-              <Text style={styles.projectsHeroSub}>Milestones · blockers · financial context</Text>
-            </View>
+        {currentTab === 'projects' && (() => {
+          const completedProjects = projects.filter(
+            (p) => p.progress >= 100 || p.status === 'completed'
+          );
+          const inProgressProjects = projects.filter(
+            (p) => p.progress > 0 && p.progress < 100 && p.status !== 'completed'
+          );
+          const delayedProjects = projects.filter(
+            (p) => p.progress === 0 && p.status !== 'completed'
+          );
 
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>All Active Portfolios</Text>
-              <TouchableOpacity
-                style={styles.miniAddBtn}
-                onPress={() => setShowAddProjectModal(true)}
-              >
-                <Text style={styles.miniAddBtnText}>+ Add Real Project</Text>
-              </TouchableOpacity>
-            </View>
+          const filteredProjects =
+            projectFilter === 'all'
+              ? projects
+              : projects.filter((p) => getProjectVisualMeta(p).statusKey === projectFilter);
 
-            {projects.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyTitle}>Your Portfolio is Clean</Text>
-                <Text style={styles.emptyDesc}>
-                  Create your first real project with title, milestones, and progress tracking.
+          const filterChips: { id: ProjectFilter; label: string }[] = [
+            { id: 'all', label: `All (${projects.length})` },
+            { id: 'in_progress', label: `🟠 Active (${inProgressProjects.length})` },
+            { id: 'delayed', label: `🔴 0% (${delayedProjects.length})` },
+            { id: 'completed', label: `✅ Done (${completedProjects.length})` },
+          ];
+
+          return (
+            <View style={styles.section}>
+              {/* Executive Projects Pulse Card */}
+              <View style={styles.projectsHeroCard}>
+                <Text style={styles.projectsHeroKicker}>LIVE PROJECT PORTFOLIO · SIPS SYNCED</Text>
+                <Text style={styles.projectsHeroBig}>{projects.length} Sites & Projects</Text>
+                <Text style={styles.projectsHeroSub}>
+                  {completedProjects.length} completed · {inProgressProjects.length} in progress ·{' '}
+                  {delayedProjects.length} awaiting kickoff
                 </Text>
+              </View>
+
+              {/* Smart Status Filter Strip */}
+              <View style={styles.sectionHeaderRow}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.projectFilterStrip}
+                >
+                  {filterChips.map((chip) => (
+                    <TouchableOpacity
+                      key={chip.id}
+                      style={[
+                        styles.projectFilterChip,
+                        projectFilter === chip.id && styles.projectFilterChipActive,
+                      ]}
+                      onPress={() => setProjectFilter(chip.id)}
+                    >
+                      <Text
+                        style={[
+                          styles.projectFilterText,
+                          projectFilter === chip.id && styles.projectFilterTextActive,
+                        ]}
+                      >
+                        {chip.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
                 <TouchableOpacity
-                  style={styles.actionBtn}
+                  style={styles.miniAddBtn}
                   onPress={() => setShowAddProjectModal(true)}
                 >
-                  <Text style={styles.actionBtnText}>+ Create Real Project</Text>
+                  <Text style={styles.miniAddBtnText}>+ Add</Text>
                 </TouchableOpacity>
               </View>
-            ) : (
-              projects.map((proj) => (
-                <View key={proj.id} style={styles.card}>
-                  <View style={styles.projHeader}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.projName}>{proj.name}</Text>
-                      <Text style={styles.projTag}>
-                        {proj.subtitle ? `${proj.subtitle} · ` : ''}{proj.owner}
-                      </Text>
-                    </View>
-                    <Text style={styles.projProgress}>{proj.progress}%</Text>
-                  </View>
 
-                  <View style={styles.progressBar}>
-                    <View style={[styles.progressFill, { width: `${proj.progress}%` }]} />
-                  </View>
-
-                  <Text style={styles.nextStepHeader}>Next Action: {proj.next_action}</Text>
-
-                  <View style={styles.taskTitleRow}>
-                    <Text style={styles.taskTitle}>Milestones & Tasks Checklist:</Text>
+              {filteredProjects.length === 0 ? (
+                <View style={styles.emptyCard}>
+                  <Text style={styles.emptyTitle}>No Projects in This View</Text>
+                  <Text style={styles.emptyDesc}>
+                    Switch filter above or add a new active project.
+                  </Text>
+                  {projectFilter === 'all' && (
                     <TouchableOpacity
-                      style={styles.miniAddBtn}
-                      onPress={() => setShowAddTaskModal(proj.id)}
+                      style={styles.actionBtn}
+                      onPress={() => setShowAddProjectModal(true)}
                     >
-                      <Text style={styles.miniAddBtnText}>+ Add Milestone</Text>
+                      <Text style={styles.actionBtnText}>+ Create Real Project</Text>
                     </TouchableOpacity>
-                  </View>
-
-                  {proj.tasks.length === 0 ? (
-                    <Text style={styles.noTasksText}>No milestones yet. Tap "+ Add Milestone" above.</Text>
-                  ) : (
-                    proj.tasks.map((task) => (
-                      <TouchableOpacity
-                        key={task.id}
-                        style={styles.taskInteractiveRow}
-                        onPress={() => toggleTask(proj.id, task.id)}
-                        activeOpacity={0.7}
-                      >
-                        <View style={[styles.checkbox, task.is_completed && styles.checkboxActive]}>
-                          {task.is_completed && <Text style={styles.checkboxCheck}>✓</Text>}
-                        </View>
-                        <Text
-                          style={[
-                            styles.taskInteractiveText,
-                            task.is_completed && styles.taskInteractiveTextDone,
-                          ]}
-                        >
-                          {task.title}
-                        </Text>
-                      </TouchableOpacity>
-                    ))
                   )}
                 </View>
-              ))
-            )}
-          </View>
-        )}
+              ) : (
+                filteredProjects.map((proj) => {
+                  const meta = getProjectVisualMeta(proj);
+                  const doneTasks = proj.tasks.filter((t) => t.is_completed).length;
+
+                  return (
+                    <TouchableOpacity
+                      key={proj.id}
+                      style={styles.projGlanceCard}
+                      activeOpacity={0.8}
+                      onPress={() => selectProject(proj)}
+                    >
+                      <View style={[styles.projAccentStrip, { backgroundColor: meta.accentColor }]} />
+
+                      <View style={styles.projGlanceBody}>
+                        <View style={styles.projGlanceTopRow}>
+                          <View style={{ flex: 1, paddingRight: 10 }}>
+                            <View style={styles.projTagBadgeRow}>
+                              <View style={styles.projSportPill}>
+                                <Text style={styles.projSportPillText}>
+                                  {meta.sportIcon} {proj.tag}
+                                </Text>
+                              </View>
+                              {meta.isSips && (
+                                <View style={styles.projSipsPill}>
+                                  <Text style={styles.projSipsPillText}>SIPS</Text>
+                                </View>
+                              )}
+                              {!!proj.budget && proj.budget !== '₹0' && (
+                                <View style={styles.projBudgetPill}>
+                                  <Text style={styles.projBudgetPillText}>{proj.budget}</Text>
+                                </View>
+                              )}
+                            </View>
+
+                            <Text style={styles.projGlanceTitle} numberOfLines={2}>
+                              {proj.name}
+                            </Text>
+                            <Text style={styles.projGlanceLocation} numberOfLines={1}>
+                              📍 {meta.locationText}
+                            </Text>
+                          </View>
+
+                          <ProjectProgressRing progress={proj.progress} color={meta.accentColor} />
+                        </View>
+
+                        <View style={styles.projGlanceFooter}>
+                          <View style={styles.projFooterLeft}>
+                            <View style={[styles.projStatusBadge, { backgroundColor: meta.badgeBg }]}>
+                              <Text style={[styles.projStatusBadgeText, { color: meta.badgeText }]}>
+                                {meta.statusLabel}
+                              </Text>
+                            </View>
+                            {proj.tasks.length > 0 && (
+                              <Text style={styles.projTaskSummaryText}>
+                                ✓ {doneTasks}/{proj.tasks.length} tasks
+                              </Text>
+                            )}
+                          </View>
+
+                          <View style={styles.projFooterActions}>
+                            <TouchableOpacity
+                              style={styles.projMiniActionBtn}
+                              onPress={() =>
+                                handleScheduleInCalendar(
+                                  `Site review: ${proj.name}`,
+                                  `${meta.locationText} · ${proj.tag}`,
+                                  proj.next_action
+                                )
+                              }
+                            >
+                              <Text style={styles.projMiniActionText}>📅</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.projMiniActionBtn}
+                              onPress={() => setShowAddTaskModal(proj.id)}
+                            >
+                              <Text style={styles.projMiniActionText}>+ Task</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </View>
+          );
+        })()}
 
         {/* TAB 3: FINANCIAL */}
         {currentTab === 'finance' && (
@@ -1328,16 +1497,48 @@ export const WorkScreen: React.FC = () => {
       <Modal visible={!!selectedProject} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>{selectedProject?.name}</Text>
-            <Text style={styles.projTag}>
-              {selectedProject?.tag} {selectedProject?.subtitle ? `· ${selectedProject?.subtitle}` : ''}
-            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle}>{selectedProject?.name}</Text>
+                <Text style={styles.projTag}>
+                  {selectedProject?.tag}
+                  {selectedProject?.subtitle ? ` · ${selectedProject.subtitle}` : ''}
+                  {selectedProject?.budget && selectedProject.budget !== '₹0'
+                    ? ` · ${selectedProject.budget}`
+                    : ''}
+                </Text>
+                {!!selectedProject?.owner && (
+                  <Text style={styles.projTag}>Lead: {selectedProject.owner}</Text>
+                )}
+              </View>
+              {selectedProject && (
+                <ProjectProgressRing
+                  progress={selectedProject.progress}
+                  color={getProjectVisualMeta(selectedProject).accentColor}
+                />
+              )}
+            </View>
+
             <Text style={styles.nextStepHeader}>Next Immediate Action:</Text>
             <Text style={styles.nextStepText}>{selectedProject?.next_action}</Text>
 
-            <Text style={[styles.taskTitle, { marginTop: spacing.md }]}>Checklist & Tasks:</Text>
+            <View style={[styles.taskTitleRow, { marginTop: spacing.md }]}>
+              <Text style={styles.taskTitle}>Milestones & Checklist</Text>
+              {selectedProject && (
+                <TouchableOpacity
+                  style={styles.miniAddBtn}
+                  onPress={() => {
+                    const pid = selectedProject.id;
+                    selectProject(null);
+                    setShowAddTaskModal(pid);
+                  }}
+                >
+                  <Text style={styles.miniAddBtnText}>+ Add Milestone</Text>
+                </TouchableOpacity>
+              )}
+            </View>
             {selectedProject?.tasks.length === 0 ? (
-              <Text style={styles.noTasksText}>No tasks yet.</Text>
+              <Text style={styles.noTasksText}>No milestones logged yet.</Text>
             ) : (
               selectedProject?.tasks.map((task) => (
                 <TouchableOpacity
@@ -1360,12 +1561,28 @@ export const WorkScreen: React.FC = () => {
               ))
             )}
 
-            <TouchableOpacity
-              style={styles.doneBtn}
-              onPress={() => selectProject(null)}
-            >
-              <Text style={styles.doneBtnText}>Close</Text>
-            </TouchableOpacity>
+            <View style={styles.modalButtonsRow}>
+              {selectedProject && (
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  onPress={() =>
+                    handleScheduleInCalendar(
+                      `Site review: ${selectedProject.name}`,
+                      selectedProject.subtitle || selectedProject.tag,
+                      selectedProject.next_action
+                    )
+                  }
+                >
+                  <Text style={styles.cancelBtnText}>Schedule 📅</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={styles.saveBtn}
+                onPress={() => selectProject(null)}
+              >
+                <Text style={styles.saveBtnText}>Close</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
@@ -2507,5 +2724,150 @@ const styles = StyleSheet.create({
   },
   stagePillTextActive: {
     color: '#ffffff',
+  },
+
+  // Glanceable Executive Projects Cards
+  projectFilterStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingRight: 8,
+  },
+  projectFilterChip: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e7e0',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  projectFilterChipActive: {
+    backgroundColor: '#3e5946',
+    borderColor: '#3e5946',
+  },
+  projectFilterText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#5a6e5e',
+  },
+  projectFilterTextActive: {
+    color: '#ffffff',
+  },
+  projGlanceCard: {
+    flexDirection: 'row',
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e5eae3',
+    overflow: 'hidden',
+  },
+  projAccentStrip: {
+    width: 4,
+  },
+  projGlanceBody: {
+    flex: 1,
+    padding: 13,
+    gap: 10,
+  },
+  projGlanceTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  projTagBadgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 5,
+  },
+  projSportPill: {
+    backgroundColor: '#f1f4ef',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  projSportPillText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#4c5f50',
+  },
+  projSipsPill: {
+    backgroundColor: '#e5efe8',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  projSipsPillText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#2e6b3f',
+  },
+  projBudgetPill: {
+    backgroundColor: '#f3efe4',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  projBudgetPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#5a4e36',
+  },
+  projGlanceTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#2e3c32',
+    lineHeight: 19,
+  },
+  projGlanceLocation: {
+    fontSize: 11,
+    color: '#768679',
+    marginTop: 2,
+  },
+  projGlanceFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f2ee',
+  },
+  projFooterLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  projStatusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  projStatusBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  projTaskSummaryText: {
+    fontSize: 11,
+    color: '#6b7b6e',
+    fontWeight: '500',
+  },
+  projFooterActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  projMiniActionBtn: {
+    backgroundColor: '#f5f4ef',
+    borderWidth: 1,
+    borderColor: '#e4e1d7',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  projMiniActionText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#3f5243',
   },
 });
