@@ -43,7 +43,7 @@ export type StandaloneAppMode = 'notes' | 'health' | 'work' | 'none';
 // 'health' -> Standalone Health App (Health · Calendar · Settings)
 // 'work'   -> Standalone Work App (Work · Calendar · Settings)
 // 'none'   -> Full 12-module workspace
-export const ACTIVE_APP_MODE: StandaloneAppMode = 'work';
+export const ACTIVE_APP_MODE: StandaloneAppMode = 'health';
 
 export const STANDALONE_HEALTH_MODE: boolean = (ACTIVE_APP_MODE as string) === 'health';
 export const STANDALONE_NOTES_MODE: boolean = (ACTIVE_APP_MODE as string) === 'notes';
