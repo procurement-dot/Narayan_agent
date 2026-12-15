@@ -93,25 +93,34 @@ Respond ONLY with a valid JSON object matching this schema without any markdown 
           ];
         }
 
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
-            'Content-Type': 'application/json',
-            'HTTP-Referer': 'https://nryn.mobile',
-            'X-Title': 'NRYN Mobile',
-          },
-          body: JSON.stringify({
-            model: 'google/gemini-2.5-flash',
-            messages: [{ role: 'user', content: userMessageContent }],
-            temperature: 0.2,
-          }),
-          signal: controller.signal,
-        });
+        const candidateModels = ['google/gemini-3.8-flash', 'google/gemini-3.7-flash'];
+        let response: Response | null = null;
+
+        for (const modelId of candidateModels) {
+          response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
+              'Content-Type': 'application/json',
+              'HTTP-Referer': 'https://nryn.mobile',
+              'X-Title': 'NRYN Mobile',
+            },
+            body: JSON.stringify({
+              model: modelId,
+              max_tokens: 2048,
+              messages: [{ role: 'user', content: userMessageContent }],
+              temperature: 0.2,
+            }),
+            signal: controller.signal,
+          });
+          if (response.ok || (response.status !== 404 && response.status !== 402)) {
+            break;
+          }
+        }
 
         clearTimeout(timeoutId);
 
-        if (response.ok) {
+        if (response && response.ok) {
           const json: any = await response.json();
           const content = json?.choices?.[0]?.message?.content;
           if (content) {
@@ -168,7 +177,7 @@ Respond ONLY with a valid JSON object matching this schema without any markdown 
               schedule: autoSchedule.isSpecificTimeFound ? autoSchedule : schedule,
             };
           }
-        } else {
+        } else if (response) {
           const errText = await response.text();
           console.warn('[VoiceAiService] OpenRouter responded with error:', response.status, errText);
         }

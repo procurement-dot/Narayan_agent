@@ -87,7 +87,10 @@ You MUST respond ONLY with a raw JSON object matching this schema without any ma
       // 1. OPENROUTER PROVIDER (Used with sk-or-v1- keys)
       if (isOpenRouter) {
         try {
-          const modelToUse = env.LLM_MODEL || 'google/gemini-2.5-flash';
+          const modelToUse =
+            !env.LLM_MODEL || env.LLM_MODEL === 'google/gemini-3.5-flash' || env.LLM_MODEL === 'google/gemini-2.5-flash'
+              ? 'google/gemini-3.8-flash'
+              : env.LLM_MODEL;
 
           console.log(`[OpenRouter AI] Processing meeting with model ${modelToUse}...`);
 
@@ -133,6 +136,7 @@ You MUST respond ONLY with a raw JSON object matching this schema without any ma
               },
               body: JSON.stringify({
                 model: modelToUse,
+                max_tokens: 2048,
                 messages: [
                   { role: 'system', content: systemPrompt },
                   { role: 'user', content: userContent },
