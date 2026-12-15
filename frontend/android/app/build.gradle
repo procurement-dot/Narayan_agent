@@ -111,11 +111,11 @@ android {
 
     namespace 'com.nryn.mobile'
     defaultConfig {
-        applicationId 'com.nryn.health'
+        applicationId 'com.nryn.notes'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.0.1"
+        versionCode 9
+        versionName "1.0.8"
     }
     signingConfigs {
         debug {
