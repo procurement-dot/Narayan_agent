@@ -9,8 +9,10 @@ import { colors } from '../shared/theme/tokens';
 
 // Core App Screens
 import { CalendarScreen } from '../features/calendar';
+import { KickstartScreen } from '../features/kickstart';
 import { EmailScreen } from '../features/email';
 import { FinanceScreen } from '../features/finance';
+import { TravelScreen } from '../features/travel';
 import { SettingsScreen } from '../features/settings';
 
 export default function Index() {
@@ -20,6 +22,10 @@ export default function Index() {
     switch (currentSpace) {
       case 'today':
         return <CalendarScreen />;
+      case 'kickstart':
+        return <KickstartScreen />;
+      case 'travel':
+        return <TravelScreen />;
       case 'email':
         return <EmailScreen />;
       case 'finance':

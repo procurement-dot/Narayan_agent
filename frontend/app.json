@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Email",
-    "slug": "nryn-email",
-    "version": "1.0.2",
+    "name": "NRYN",
+    "slug": "nryn-mobile",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -22,7 +22,7 @@
       }
     },
     "android": {
-      "package": "com.nryn.email",
+      "package": "com.nryn.mobile",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#405e51"
@@ -60,6 +60,15 @@
           "microphonePermission": "Allow NRYN to access your microphone to record voice meetings."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "b35d449e-d864-4fff-b846-61cb443acf60"
+      }
+    },
+    "owner": "shreya-nryn"
   }
 }

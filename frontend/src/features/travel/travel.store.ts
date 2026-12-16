@@ -22,6 +22,72 @@ import {
 import { travelApi } from './travel.api';
 import { buildRealWorldAiPlan } from './travelRouteIntelligence';
 
+export interface AttachedChecklistDoc {
+  person: string;
+  kind: string;
+  file: string;
+  date: string;
+  uri?: string;
+  mimeType?: string;
+  docNumberMasked?: string;
+  expiryDate?: string;
+  notes?: string;
+}
+
+export interface ChecklistMember {
+  name: string;
+  icon: string;
+}
+
+const DEFAULT_CHECKLIST_MEMBERS: ChecklistMember[] = [
+  { name: 'Self', icon: '◎' },
+  { name: 'Neha', icon: '✿' },
+  { name: 'Prayan', icon: '✦' },
+];
+
+const STORAGE_KEY_ATTACHED_DOCS = '@nryn_travel_attached_docs';
+const STORAGE_KEY_CHECKLIST_MEMBERS = '@nryn_travel_checklist_members';
+
+const safeStorage = {
+  getItem: (key: string): string | null => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        return window.localStorage.getItem(key);
+      }
+    } catch {}
+    return null;
+  },
+  setItem: (key: string, value: string): void => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(key, value);
+      }
+    } catch {}
+  },
+};
+
+const loadInitialAttachedDocs = (): AttachedChecklistDoc[] => {
+  try {
+    const raw = safeStorage.getItem(STORAGE_KEY_ATTACHED_DOCS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+};
+
+const loadInitialMembers = (): ChecklistMember[] => {
+  try {
+    const raw = safeStorage.getItem(STORAGE_KEY_CHECKLIST_MEMBERS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {}
+  return DEFAULT_CHECKLIST_MEMBERS;
+};
+
 export type ModalType = 'addTrip' | 'addFare' | 'addDoc' | 'tripDetail' | null;
 
 interface TravelState {
@@ -37,10 +103,16 @@ interface TravelState {
   aiPlan: AiTravelPlanResponse | null;
   isAiPlanning: boolean;
   travelDestination: string;
+  attachedDocs: AttachedChecklistDoc[];
+  checklistMembers: ChecklistMember[];
+  activeChecklistMember: string;
 
   // Actions
   setTab: (tab: TravelTab) => void;
   setDestination: (dest: string) => void;
+  upsertAttachedDoc: (doc: AttachedChecklistDoc) => void;
+  addChecklistMember: (member: ChecklistMember) => void;
+  setActiveChecklistMember: (name: string) => void;
   openModal: (modal: ModalType, trip?: Trip | null) => void;
   closeModal: () => void;
   loadAllData: () => Promise<void>;
@@ -67,9 +139,41 @@ export const useTravelStore = create<TravelState>((set, get) => ({
   aiPlan: null,
   isAiPlanning: false,
   travelDestination: 'Mumbai',
+  attachedDocs: loadInitialAttachedDocs(),
+  checklistMembers: loadInitialMembers(),
+  activeChecklistMember: 'Self',
 
   setTab: (tab) => set({ currentTab: tab }),
   setDestination: (dest) => set({ travelDestination: dest }),
+  upsertAttachedDoc: (doc) =>
+    set((state) => {
+      const next = [
+        ...state.attachedDocs.filter(
+          (d) =>
+            !(
+              d.person.toLowerCase() === doc.person.toLowerCase() &&
+              d.kind === doc.kind
+            )
+        ),
+        doc,
+      ];
+      safeStorage.setItem(STORAGE_KEY_ATTACHED_DOCS, JSON.stringify(next));
+      return { attachedDocs: next };
+    }),
+  addChecklistMember: (member) =>
+    set((state) => {
+      if (
+        state.checklistMembers.some(
+          (m) => m.name.toLowerCase() === member.name.toLowerCase()
+        )
+      ) {
+        return { activeChecklistMember: member.name };
+      }
+      const next = [...state.checklistMembers, member];
+      safeStorage.setItem(STORAGE_KEY_CHECKLIST_MEMBERS, JSON.stringify(next));
+      return { checklistMembers: next, activeChecklistMember: member.name };
+    }),
+  setActiveChecklistMember: (name) => set({ activeChecklistMember: name }),
 
   openModal: (modal, trip = null) => set({ activeModal: modal, selectedTrip: trip }),
   closeModal: () => set({ activeModal: null, selectedTrip: null }),
@@ -90,7 +194,7 @@ export const useTravelStore = create<TravelState>((set, get) => ({
         trips: tripsData,
         fares: faresData,
         documents: docsData,
-        tatkal: tatkalData,
+        tatkal: tatkalData && tatkalData.length > 0 ? tatkalData : TATKAL_TASKS,
         isLoading: false,
       });
     } catch {

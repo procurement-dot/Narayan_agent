@@ -384,31 +384,7 @@ export const AiTravelPlanner: React.FC = () => {
         </View>
       </View>
 
-      {/* 2. Quick Radar Links (index.html "Journeys on your radar") */}
-      {!aiPlan && (
-        <View style={styles.radarSection}>
-          <Text style={styles.radarSectionTitle}>Journeys on your radar</Text>
-          <View style={styles.radarChips}>
-            {POPULAR_RADAR.map((item, idx) => (
-              <TouchableOpacity
-                key={idx}
-                style={styles.radarChip}
-                onPress={() => handleSelectRadar(item)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.radarDot}>✈</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.radarLabel}>{item.label}</Text>
-                  <Text style={styles.radarDesc}>{item.desc}</Text>
-                </View>
-                <Text style={styles.radarArrow}>↗</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-      )}
-
-      {/* 3. AI Generated Plans Output */}
+      {/* 2. AI Generated Plans Output */}
       {aiPlan && (
         <View style={styles.plansSection}>
           <View style={styles.plansHeader}>

@@ -94,5 +94,34 @@ export const travelApi = {
     const res = await apiClient.post<AiTravelPlanResponse>('/travel/plan', payload);
     return res.data;
   },
+
+  // 7. Live Flights (Amadeus)
+  async getLiveFlights(origin: string, destination: string, date?: string): Promise<{
+    isLive: boolean;
+    source: 'amadeus' | 'fallback';
+    originCode: string;
+    destinationCode: string;
+    departureDate: string;
+    offers: {
+      airline: string;
+      airlineCode: string;
+      flightNumber: string;
+      departureTime: string;
+      arrivalTime: string;
+      duration: string;
+      stops: number;
+      fareInr: number;
+      fareFormatted: string;
+      perks: string;
+      bookingUrl: string;
+      isLive: boolean;
+    }[];
+    note?: string;
+  }> {
+    const res = await apiClient.get('/travel/flights/live', {
+      params: { origin, destination, ...(date ? { date } : {}) },
+    });
+    return res.data;
+  },
 };
 

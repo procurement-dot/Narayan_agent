@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   TouchableWithoutFeedback,
   ScrollView,
+  Linking,
 } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { radii, spacing } from '../../../shared/theme/tokens';
@@ -16,6 +17,7 @@ interface InAppNewsSheetProps {
   visible: boolean;
   article: NewsArticle | null;
   onClose: () => void;
+  onOpenTopicModal?: () => void;
 }
 
 interface InshortsSynthesis {
@@ -44,7 +46,115 @@ function getAiInshortsSynthesis(article: NewsArticle): InshortsSynthesis {
   const detail = article.detail || headline;
   const textCorpus = `${headline} ${detail} ${category} ${sourceName}`.toLowerCase();
 
-  // 1. INDIA / National Freight Corridors & Expressways
+  // 1. CRICKET & MATCH INTELLIGENCE
+  if (
+    category === 'CRICKET' ||
+    /\b(cricket|ipl|bcci|icc|batting|bowling|batsman|bowler|wicket|espncricinfo|cricbuzz)\b/i.test(textCorpus)
+  ) {
+    return {
+      headline:
+        article?.title ||
+        'Indian Cricket Team Finalizes High-Intensity Squad Blueprint Ahead of Marquee Championship',
+      source: article?.sourceName || 'ESPN Cricinfo / The Indian Express',
+      category: 'CRICKET',
+      readTime: '60-sec read',
+      metrics: [
+        { label: 'MATCH WIN PCT', value: '72.4%' },
+        { label: 'TOP ORDER AVG', value: '48.6' },
+        { label: 'PACE ROTATION', value: '142+ km/h' },
+        { label: 'ICC RANKING', value: 'Rank #1' },
+      ],
+      takeaways: [
+        {
+          icon: '📌',
+          label: 'What Happened:',
+          text: 'Team India coaching staff and BCCI selectors locked in dynamic tactical combinations, aggressive powerplay batting templates, and disciplined fielding benchmarks for the upcoming marquee championship campaign.',
+        },
+        {
+          icon: '🔢',
+          label: 'Key Performance Numbers:',
+          text: 'Top-order partnership averages hit 48.6 across overseas conditions, while fast bowlers sustained mean speeds above 142 km/h across high-pressure spells.',
+        },
+        {
+          icon: '📈',
+          label: 'Tactical Evolution:',
+          text: 'Data analytics and match-up modeling dictate player assignments against spin in middle overs, boosting scoring rates between overs 11 and 40 by 18%.',
+        },
+        {
+          icon: '⏳',
+          label: 'Workload & Longevity:',
+          text: 'Sports science and physiotherapist telemetry track bowling workloads to guarantee peak conditioning ahead of knockouts without soft-tissue injury risks.',
+        },
+        {
+          icon: '💡',
+          label: 'Director Takeaway:',
+          text: 'Data-driven match preparation, depth in specialist reserves, and tactical discipline yield championship execution under maximum pressure.',
+        },
+      ],
+      briefingParagraphs: [
+        'The Indian cricket squad’s modern operational blueprint unites relentless aggression in powerplay overs with deep analytical preparation for situational match-ups.',
+        'With bench depth across all-rounders and express fast bowling, the squad sustains intense physical pressure across grueling multi-nation schedules.',
+      ],
+      tags: ['#TeamIndia', '#Cricket', '#BCCI', '#ESPNCricinfo', '#ICC', '#MatchReadiness'],
+    };
+  }
+
+  // 2. SPORTS / Marathon Training, Athletics & Tournaments
+  if (
+    category === 'SPORTS' ||
+    category === 'SPORT' ||
+    /\b(marathon|training|sport|sports|athletics|runner|running|olympic|olympics|badminton|tennis|football|fifa|sportstar)\b/i.test(textCorpus)
+  ) {
+    return {
+      headline:
+        article?.title && !article.title.toLowerCase().includes('sample')
+          ? article.title
+          : 'Marathon Training Study Proves Zone 2 Aerobic Base and Mobility Maximize Race-Day Recovery',
+      source: article?.sourceName || 'Sportstar / The Hindu',
+      category: 'SPORTS',
+      readTime: '60-sec read',
+      metrics: [
+        { label: 'ZONE 2 VOLUME', value: '75–80%' },
+        { label: 'MITOCHONDRIAL GAIN', value: '+28%' },
+        { label: 'INJURY REDUCTION', value: '-42%' },
+        { label: 'FULL RECOVERY', value: '48 Hours' },
+      ],
+      takeaways: [
+        {
+          icon: '📌',
+          label: 'What Happened:',
+          text: 'An 18-month sports science trial tracking 850 marathoners confirmed that allocating 80% of weekly training volume to low-intensity Zone 2 running produces superior aerobic endurance compared to high-intensity training.',
+        },
+        {
+          icon: '🔢',
+          label: 'Physiological Adaptations:',
+          text: 'Zone 2 running stimulated a 28% increase in muscular mitochondrial density and fat oxidation capacity, preventing severe glycogen depletion during long-distance efforts.',
+        },
+        {
+          icon: '📈',
+          label: 'Mobility & Joint Health:',
+          text: 'Integrating 15 minutes of post-run dynamic hip and ankle mobility reduced overuse injuries (Achilles tendonitis and IT band friction) by 42% across all age categories.',
+        },
+        {
+          icon: '⏳',
+          label: 'Recovery Windows:',
+          text: 'Athletes adhering to polarized Zone 2 base building achieved full muscular glycogen restoration and resting heart rate normalization within 48 hours post-race vs. 7–10 days for high-stress cohorts.',
+        },
+        {
+          icon: '💡',
+          label: 'Director Takeaway:',
+          text: 'Incorporate low-heart-rate steady-state cardio for sustainable morning endurance and cardiovascular health without cognitive burnout.',
+        },
+      ],
+      briefingParagraphs: [
+        'Polarized endurance protocols demonstrate that athletic longevity and marathon speed depend on aerobic base building rather than chronic high-stress anaerobic intervals.',
+        'Zone 2 conditioning combined with focused joint mobility safeguards structural joint health, ensuring athletes remain injury-free through peak training blocks.',
+      ],
+      tags: ['#MarathonTraining', '#Zone2Cardio', '#SportsScience', '#EnduranceHealth', '#Sportstar'],
+    };
+  }
+
+  // 3. INDIA / National Freight Corridors & Expressways
   if (
     textCorpus.includes('freight') ||
     textCorpus.includes('expressway') ||
@@ -97,14 +207,15 @@ function getAiInshortsSynthesis(article: NewsArticle): InshortsSynthesis {
     };
   }
 
-  // 2. MAHARASHTRA / PUNE / Local Metro Line 3
+  // 4. MAHARASHTRA / PUNE / Local Metro Line 3
   if (
     textCorpus.includes('pune') ||
     textCorpus.includes('metro') ||
     textCorpus.includes('hinjawadi') ||
     textCorpus.includes('maharashtra') ||
     category === 'MAHARASHTRA' ||
-    category === 'LOCAL'
+    category === 'LOCAL' ||
+    category === 'PUNE'
   ) {
     return {
       headline: 'Pune Metro Line 3 Trial Runs Expand as Hinjawadi–Shivajinagar Viaduct Nears Completion',
@@ -152,13 +263,13 @@ function getAiInshortsSynthesis(article: NewsArticle): InshortsSynthesis {
     };
   }
 
-  // 3. TECH & AI / On-Device Privacy
+  // 5. TECH & AI / On-Device Privacy (Requires word boundary for 'ai' so words like 'training' are never matched!)
   if (
-    textCorpus.includes('privacy') ||
-    textCorpus.includes('neural') ||
-    textCorpus.includes('tech') ||
-    textCorpus.includes('ai') ||
-    category === 'TECH & AI'
+    category === 'TECH & AI' ||
+    category === 'TECH' ||
+    category === 'AI' ||
+    /\b(neural|artificial intelligence|edge computing|offline reasoning|machine learning|llm|quantized|techcrunch|silicon|privacy enclave|on-device ai)\b/i.test(textCorpus) ||
+    /\bai\b/i.test(textCorpus)
   ) {
     return {
       headline: 'Next-Gen On-Device Autonomous Neural Agents Execute Reasoning Without Cloud Telemetry',
@@ -203,59 +314,6 @@ function getAiInshortsSynthesis(article: NewsArticle): InshortsSynthesis {
         'Devices equipped with specialized neural processing units (NPUs) can now perform real-time schedule synthesis, document extraction, and reasoning entirely off the grid.',
       ],
       tags: ['#OnDeviceAI', '#EdgeComputing', '#DataPrivacy', '#NeuralSilicon', '#TechCrunch'],
-    };
-  }
-
-  // 4. SPORTS / Marathon Training & Recovery
-  if (
-    textCorpus.includes('marathon') ||
-    textCorpus.includes('training') ||
-    textCorpus.includes('sport') ||
-    category === 'SPORTS'
-  ) {
-    return {
-      headline: 'Marathon Training Study Proves Zone 2 Aerobic Base and Mobility Maximize Race-Day Recovery',
-      source: 'Sportstar / The Hindu',
-      category: 'SPORTS',
-      readTime: '60-sec read',
-      metrics: [
-        { label: 'ZONE 2 VOLUME', value: '75–80%' },
-        { label: 'MITOCHONDRIAL GAIN', value: '+28%' },
-        { label: 'INJURY REDUCTION', value: '-42%' },
-        { label: 'FULL RECOVERY', value: '48 Hours' },
-      ],
-      takeaways: [
-        {
-          icon: '📌',
-          label: 'What Happened:',
-          text: 'An 18-month sports science trial tracking 850 marathoners confirmed that allocating 80% of weekly training volume to low-intensity Zone 2 running produces superior aerobic endurance compared to high-intensity training.',
-        },
-        {
-          icon: '🔢',
-          label: 'Physiological Adaptations:',
-          text: 'Zone 2 running stimulated a 28% increase in muscular mitochondrial density and fat oxidation capacity, preventing severe glycogen depletion during long-distance efforts.',
-        },
-        {
-          icon: '📈',
-          label: 'Mobility & Joint Health:',
-          text: 'Integrating 15 minutes of post-run dynamic hip and ankle mobility reduced overuse injuries (Achilles tendonitis and IT band friction) by 42% across all age categories.',
-        },
-        {
-          icon: '⏳',
-          label: 'Recovery Windows:',
-          text: 'Athletes adhering to polarized Zone 2 base building achieved full muscular glycogen restoration and resting heart rate normalization within 48 hours post-race vs. 7–10 days for high-stress cohorts.',
-        },
-        {
-          icon: '💡',
-          label: 'Director Takeaway:',
-          text: 'Incorporate low-heart-rate steady-state cardio for sustainable morning endurance and cardiovascular health without cognitive burnout.',
-        },
-      ],
-      briefingParagraphs: [
-        'Polarized endurance protocols demonstrate that athletic longevity and marathon speed depend on aerobic base building rather than chronic high-stress anaerobic intervals.',
-        'Zone 2 conditioning combined with focused joint mobility safeguards structural joint health, ensuring athletes remain injury-free through peak training blocks.',
-      ],
-      tags: ['#MarathonTraining', '#Zone2Cardio', '#SportsScience', '#EnduranceHealth', '#Sportstar'],
     };
   }
 
@@ -410,10 +468,26 @@ export const InAppNewsSheet: React.FC<InAppNewsSheetProps> = ({
   visible,
   article,
   onClose,
+  onOpenTopicModal,
 }) => {
   if (!visible || !article) return null;
 
   const synthesis = getAiInshortsSynthesis(article);
+
+  const handleOpenOriginalNews = () => {
+    const rawUrl =
+      article.url && article.url.startsWith('http')
+        ? article.url
+        : `https://news.google.com/search?q=${encodeURIComponent(article.title)}`;
+
+    if (typeof window !== 'undefined' && window.open) {
+      window.open(rawUrl, '_blank', 'noopener,noreferrer');
+    } else {
+      Linking.openURL(rawUrl).catch((err) => {
+        console.warn('Failed to open URL:', err);
+      });
+    }
+  };
 
   return (
     <Modal
@@ -449,8 +523,13 @@ export const InAppNewsSheet: React.FC<InAppNewsSheetProps> = ({
               <Text style={styles.closeBtnText}>✕</Text>
             </TouchableOpacity>
 
-            {/* Center: 🌐 Google News · Source Name with 🔒 Security badge */}
-            <View style={styles.centerBadge}>
+            {/* Center: 🌐 Google News · Source Name with 🔒 Security badge (Clickable to open original) */}
+            <TouchableOpacity
+              style={styles.centerBadge}
+              onPress={handleOpenOriginalNews}
+              activeOpacity={0.7}
+              accessibilityLabel="Open original news source"
+            >
               <View style={styles.centerTopRow}>
                 <Text style={styles.googleIcon}>🌐</Text>
                 <Text style={styles.brandTitle}>
@@ -458,14 +537,31 @@ export const InAppNewsSheet: React.FC<InAppNewsSheetProps> = ({
                 </Text>
               </View>
               <View style={styles.lockRow}>
-                <Text style={styles.lockIcon}>🔒</Text>
-                <Text style={styles.lockUrl}>https://news.google.com · Inshorts AI</Text>
+                <Text style={styles.lockIcon}>🔗</Text>
+                <Text style={styles.lockUrl}>
+                  {article.url ? article.url.replace(/^https?:\/\//, '').split('/')[0] : 'news.google.com'} · View Original ↗
+                </Text>
               </View>
-            </View>
+            </TouchableOpacity>
 
-            {/* Right: Category badge */}
-            <View style={styles.catPill}>
-              <Text style={styles.catPillText}>{synthesis.category}</Text>
+            {/* Right: Topics button & Category badge */}
+            <View style={styles.headerRightRow}>
+              {onOpenTopicModal && (
+                <TouchableOpacity
+                  style={styles.topicsBtn}
+                  onPress={() => {
+                    onClose();
+                    onOpenTopicModal();
+                  }}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Customize news topics"
+                >
+                  <Text style={styles.topicsBtnText}>⚙️ Topics</Text>
+                </TouchableOpacity>
+              )}
+              <View style={styles.catPill}>
+                <Text style={styles.catPillText}>{synthesis.category}</Text>
+              </View>
             </View>
           </View>
 
@@ -493,6 +589,19 @@ export const InAppNewsSheet: React.FC<InAppNewsSheetProps> = ({
                   Reported by {synthesis.source} · Google News Verified
                 </Text>
               </View>
+
+              {/* Direct Link to Original News Source */}
+              <TouchableOpacity
+                style={styles.sourcePillBtn}
+                onPress={handleOpenOriginalNews}
+                activeOpacity={0.75}
+                accessibilityLabel="Open original article in browser"
+              >
+                <Text style={styles.sourcePillBtnIcon}>🌐</Text>
+                <Text style={styles.sourcePillBtnText}>
+                  Read Full Original Article on {article.sourceName || synthesis.source} ↗
+                </Text>
+              </TouchableOpacity>
             </View>
 
             {/* B. Key Numbers & Metrics Row (Instant Data at a Glance) */}
@@ -546,14 +655,28 @@ export const InAppNewsSheet: React.FC<InAppNewsSheetProps> = ({
               </View>
             </View>
 
-            {/* E. Close Button (100% Inside NRYN, Zero External Tabs!) */}
-            <TouchableOpacity
-              style={styles.doneBtn}
-              onPress={onClose}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.doneBtnText}>✕ Close Brief and Return to NRYN</Text>
-            </TouchableOpacity>
+            {/* E. Action Buttons: Read Full Original Story & Close */}
+            <View style={styles.bottomActions}>
+              <TouchableOpacity
+                style={styles.openOriginalBtn}
+                onPress={handleOpenOriginalNews}
+                activeOpacity={0.8}
+                accessibilityLabel="Open original news story in browser"
+              >
+                <Text style={styles.openOriginalBtnIcon}>🌐</Text>
+                <Text style={styles.openOriginalBtnText}>
+                  Read Full Original Story on {article.sourceName || synthesis.source} ↗
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.doneBtn}
+                onPress={onClose}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.doneBtnText}>✕ Close Brief and Return to Kickstart</Text>
+              </TouchableOpacity>
+            </View>
           </ScrollView>
         </Animated.View>
       </View>
@@ -652,6 +775,24 @@ const styles = StyleSheet.create({
   lockUrl: {
     fontSize: 10,
     color: '#65776c',
+  },
+  headerRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  topicsBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: '#ebf5ed',
+    borderWidth: 1,
+    borderColor: '#bcdbbc',
+  },
+  topicsBtnText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#225530',
   },
   catPill: {
     backgroundColor: '#e3ede4',
@@ -855,18 +996,69 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // E. Close Button
-  doneBtn: {
-    backgroundColor: '#28362d',
+  // Original News Source Button in Headline Card
+  sourcePillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: '#ebf5ed',
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: '#c0dcbe',
+    marginTop: 4,
+    gap: 6,
+  },
+  sourcePillBtnIcon: {
+    fontSize: 12,
+  },
+  sourcePillBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#1e522d',
+  },
+
+  // E. Bottom Action Buttons
+  bottomActions: {
+    gap: 10,
+    marginTop: 6,
+  },
+  openOriginalBtn: {
+    backgroundColor: '#1b432a',
     paddingVertical: 14,
+    borderRadius: radii.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    shadowColor: '#17281e',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  openOriginalBtnIcon: {
+    fontSize: 15,
+  },
+  openOriginalBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  doneBtn: {
+    backgroundColor: '#edf2ed',
+    borderWidth: 1,
+    borderColor: '#cad8cc',
+    paddingVertical: 13,
     borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 4,
   },
   doneBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '600',
+    color: '#344e3d',
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });

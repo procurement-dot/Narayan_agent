@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
 import { BottomSheet } from '../../../shared/components/BottomSheet';
 import { colors, radii, spacing, typography } from '../../../shared/theme/tokens';
 import { HourlyWeatherPoint, NewsArticle, WeatherInfo } from '../kickstart.types';
+import { InAppSatelliteRadarModal } from './InAppSatelliteRadarModal';
 
 export interface SelectedKickItem {
   type: 'weather' | 'news';
@@ -26,6 +27,8 @@ export const KickstartDetailSheet: React.FC<KickstartDetailSheetProps> = ({
   item,
   onClose,
 }) => {
+  const [isSatelliteModalVisible, setIsSatelliteModalVisible] = useState(false);
+
   if (!item) return null;
 
   const isWeather = item.type === 'weather';
@@ -40,30 +43,31 @@ export const KickstartDetailSheet: React.FC<KickstartDetailSheetProps> = ({
   };
 
   return (
-    <BottomSheet
-      visible={Boolean(item)}
-      title={isWeather ? (wp?.isRadar ? 'IMD Satellite Radar' : `Weather · ${wp?.time || 'Forecast'}`) : `${na?.category || 'News'}`}
-      onClose={onClose}
-      footer={
-        isWeather ? (
-          <TouchableOpacity
-            style={styles.actionBtn}
-            onPress={() => handleOpenLink('https://mausam.imd.gov.in/')}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.actionBtnText}>Open Official IMD Satellite Radar ↗</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={styles.actionBtn}
-            onPress={onClose}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.actionBtnText}>✕ Close Brief and Return to NRYN</Text>
-          </TouchableOpacity>
-        )
-      }
-    >
+    <>
+      <BottomSheet
+        visible={Boolean(item)}
+        title={isWeather ? (wp?.isRadar ? 'IMD Satellite Radar' : `Weather · ${wp?.time || 'Forecast'}`) : `${na?.category || 'News'}`}
+        onClose={onClose}
+        footer={
+          isWeather ? (
+            <TouchableOpacity
+              style={styles.actionBtn}
+              onPress={() => setIsSatelliteModalVisible(true)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.actionBtnText}>🛰️ View Live Official IMD Satellite Radar ↗</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.actionBtn}
+              onPress={onClose}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.actionBtnText}>✕ Close Brief and Return to NRYN</Text>
+            </TouchableOpacity>
+          )
+        }
+      >
       {isWeather ? (
         <View style={styles.content}>
           <View style={styles.heroRow}>
@@ -125,7 +129,13 @@ export const KickstartDetailSheet: React.FC<KickstartDetailSheetProps> = ({
           </View>
         </View>
       )}
-    </BottomSheet>
+      </BottomSheet>
+      <InAppSatelliteRadarModal
+        visible={isSatelliteModalVisible}
+        onClose={() => setIsSatelliteModalVisible(false)}
+        sectorName={isWeather && wp?.isRadar ? 'Pune Doppler Radar Sector' : 'India & Maharashtra Sector'}
+      />
+    </>
   );
 };
 

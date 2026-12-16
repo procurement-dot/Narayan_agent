@@ -2,6 +2,7 @@
 import { Request, Response } from 'express';
 
 import { travelService } from './travel.service.js';
+import { amadeusFlightService } from './amadeusFlight.service.js';
 import {
   createTripSchema,
   updateTripSchema,
@@ -212,6 +213,20 @@ export const travelController = {
     } catch (err: any) {
       console.error('[TravelController.generateAiPlan] Error:', err);
       return res.status(500).json({ error: 'Failed to generate AI travel plan' });
+    }
+  },
+
+  // 7. Live Flights via Amadeus
+  async getLiveFlights(req: Request, res: Response) {
+    try {
+      const origin = String(req.query.origin || 'Pune');
+      const destination = String(req.query.destination || 'Mumbai');
+      const date = req.query.date ? String(req.query.date) : undefined;
+      const result = await amadeusFlightService.searchLiveFlights(origin, destination, date);
+      return res.json(result);
+    } catch (err: any) {
+      console.error('[TravelController.getLiveFlights] Error:', err);
+      return res.status(500).json({ error: 'Failed to fetch live flights' });
     }
   },
 };

@@ -1,6 +1,10 @@
 import { Request, Response } from 'express';
 import { kickstartService } from './kickstart.service.js';
-import { createTimelineItemSchema } from './kickstart.dto.js';
+import {
+  createTimelineItemSchema,
+  synthesizeHoroscopeSchema,
+  curateNewsSchema,
+} from './kickstart.dto.js';
 
 export class KickstartController {
   // GET /api/kickstart/today
@@ -70,6 +74,20 @@ export class KickstartController {
     }
   }
 
+  // POST /api/kickstart/news/curate
+  async curateNews(req: Request, res: Response) {
+    try {
+      const parseResult = curateNewsSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ success: false, error: parseResult.error.format() });
+      }
+      const curated = await kickstartService.curateNewsByTopics(parseResult.data.topics);
+      return res.status(200).json({ success: true, data: curated });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
   // GET /api/kickstart/astro
   async getAstro(req: Request, res: Response) {
     try {
@@ -85,6 +103,20 @@ export class KickstartController {
     try {
       const audioBrief = await kickstartService.getAudioBrief();
       return res.status(200).json({ success: true, data: audioBrief });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  // POST /api/kickstart/astro/synthesize
+  async synthesizeHoroscope(req: Request, res: Response) {
+    try {
+      const parseResult = synthesizeHoroscopeSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ success: false, error: parseResult.error.format() });
+      }
+      const synthesis = await kickstartService.synthesizeHoroscope(parseResult.data);
+      return res.status(200).json({ success: true, data: synthesis });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }

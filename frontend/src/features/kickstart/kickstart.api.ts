@@ -7,6 +7,8 @@ import {
   AstroReflection,
   AudioBrief,
   KickstartTodayData,
+  AstroProfileInput,
+  AstroSynthesisResult,
 } from './kickstart.types';
 
 export const kickstartApi = {
@@ -44,6 +46,11 @@ export const kickstartApi = {
     return res.data?.data ?? res.data;
   },
 
+  async curateNews(topics: string[]): Promise<NewsArticle[]> {
+    const res = await apiClient.post('/kickstart/news/curate', { topics });
+    return res.data?.data ?? res.data;
+  },
+
   // 5. Astro
   async getAstro(): Promise<AstroReflection[]> {
     const res = await apiClient.get('/kickstart/astro');
@@ -53,6 +60,12 @@ export const kickstartApi = {
   // 6. Audio Brief
   async getAudioBrief(): Promise<AudioBrief> {
     const res = await apiClient.get('/kickstart/audio');
+    return res.data?.data ?? res.data;
+  },
+
+  // 7. Horoscope AI Prediction & Synthesis (Prokerala & Drik Panchang references)
+  async synthesizeHoroscope(payload: AstroProfileInput): Promise<AstroSynthesisResult> {
+    const res = await apiClient.post('/kickstart/astro/synthesize', payload);
     return res.data?.data ?? res.data;
   },
 };

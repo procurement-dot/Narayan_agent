@@ -30,3 +30,6 @@ travelRouter.post('/tatkal', travelController.createTatkal);
 // 6. AI Multi-Modal Travel Plan
 travelRouter.post('/plan', travelController.generateAiPlan);
 
+// 7. Live Flights (Amadeus)
+travelRouter.get('/flights/live', travelController.getLiveFlights);
+
