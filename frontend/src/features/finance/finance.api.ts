@@ -75,9 +75,23 @@ export const financeApi = {
     return res.data;
   },
 
-  async getTransactions(type?: string, limit = 100): Promise<ParsedBankTransaction[]> {
+  async getTransactions(type?: string, limit = 2000): Promise<ParsedBankTransaction[]> {
     const res = await apiClient.get<ParsedBankTransaction[]>('/finance/sms/transactions', {
       params: { type, limit },
+    });
+    return res.data;
+  },
+
+  async getTransactionSummary(days?: number): Promise<{
+    totalCredited: number;
+    totalDebited: number;
+    creditCount: number;
+    debitCount: number;
+    totalCount: number;
+    netCashFlow: number;
+  }> {
+    const res = await apiClient.get('/finance/transactions/summary', {
+      params: { days },
     });
     return res.data;
   },

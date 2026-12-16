@@ -2,6 +2,72 @@ import { db } from '../../db/db.js';
 
 const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
 
+export const KNOWN_BANK_DOMAINS = [
+  'sbi.co.in',
+  'alerts.sbi.co.in',
+  'onlinesbi.com',
+  'onlinesbi.sbi',
+  'hdfcbank.net',
+  'hdfcbank.com',
+  'icicibank.com',
+  'axisbank.com',
+  'kotak.com',
+  'pnb.co.in',
+  'bankofbaroda.in',
+  'canarabank.com',
+  'indusind.com',
+  'idfcfirstbank.com',
+  'yesbank.in',
+  'rblbank.com',
+  'federalbank.co.in',
+  'sc.com',
+  'standardchartered.co.in',
+  'citi.com',
+  'citibank.co.in',
+  'hsbc.co.in',
+];
+
+export const EXCLUDED_JOB_DOMAINS = [
+  'indeed',
+  'naukri',
+  'linkedin',
+  'foundit',
+  'monster',
+  'shine',
+  'glassdoor',
+  'internshala',
+  'apna',
+  'instahyre',
+  'hirist',
+  'cutshort',
+  'wellfound',
+];
+
+export const DOMAIN_TO_BANK_NAME: Record<string, string> = {
+  'sbi.co.in': 'State Bank of India',
+  'alerts.sbi.co.in': 'State Bank of India',
+  'onlinesbi.com': 'State Bank of India',
+  'onlinesbi.sbi': 'State Bank of India',
+  'hdfcbank.net': 'HDFC Bank',
+  'hdfcbank.com': 'HDFC Bank',
+  'icicibank.com': 'ICICI Bank',
+  'axisbank.com': 'Axis Bank',
+  'kotak.com': 'Kotak Mahindra Bank',
+  'pnb.co.in': 'Punjab National Bank',
+  'bankofbaroda.in': 'Bank of Baroda',
+  'canarabank.com': 'Canara Bank',
+  'indusind.com': 'IndusInd Bank',
+  'idfcfirstbank.com': 'IDFC FIRST Bank',
+  'yesbank.in': 'Yes Bank',
+  'rblbank.com': 'RBL Bank',
+  'federalbank.co.in': 'Federal Bank',
+  'sc.com': 'Standard Chartered Bank',
+  'standardchartered.co.in': 'Standard Chartered Bank',
+  'citi.com': 'Citibank',
+  'citibank.co.in': 'Citibank',
+  'hsbc.co.in': 'HSBC Bank',
+};
+
 export const financeRepository = {
   async ensureTablesExist(): Promise<void> {
     try {
@@ -200,9 +266,18 @@ export const financeRepository = {
   async clearTransactions(userId = DEFAULT_USER_ID, keepEmailCredits = true) {
     await this.ensureTablesExist();
     if (keepEmailCredits) {
+      // Keep valid email credits, but purge any job-portal / invalid email transactions
+      const jobDomainPattern = EXCLUDED_JOB_DOMAINS.join('|');
       return db.query(
-        `DELETE FROM finance_transactions WHERE user_id = $1 AND (source != 'email' OR source IS NULL)`,
-        [userId]
+        `DELETE FROM finance_transactions 
+         WHERE user_id = $1 
+           AND (
+             source != 'email' 
+             OR source IS NULL 
+             OR merchant ~* $2 
+             OR raw_body ~* $2
+           )`,
+        [userId, jobDomainPattern]
       );
     }
     return db.query(`DELETE FROM finance_transactions WHERE user_id = $1`, [userId]);
@@ -274,7 +349,12 @@ export const financeRepository = {
 
   async getPotentialCreditEmails(userId = DEFAULT_USER_ID) {
     await this.ensureTablesExist();
-    return db.query(
+    const bankDomainPattern = KNOWN_BANK_DOMAINS.map((d) => d.replace(/\./g, '\\.')).join('|');
+    const jobDomainPattern = EXCLUDED_JOB_DOMAINS.join('|');
+    // Real credit transaction wording pattern, not bare words 'salary' or 'credit'
+    const creditPhrasingPattern = '(has been credited|credited to|credited with|credited by|credited for|deposited|salary credited|salary deposited|neft.*cr|imps.*cr|upi.*cr|inward remittance)';
+
+    const rows = await db.query(
       `SELECT 
          e.id, 
          e.subject, 
@@ -288,33 +368,82 @@ export const financeRepository = {
        FROM emails e
        JOIN email_accounts a ON a.id = e.account_id
        WHERE a.user_id = $1
+         AND e.from_email ~* $2
+         AND e.from_email !~* $3
+         AND (e.from_name IS NULL OR e.from_name !~* $3)
          AND (
-           e.subject ~* '(salary|credited|credit|deposited|payroll|pension|stipend|neft.*cr|imps.*cr|inward)'
-           OR e.content ~* '(salary|credited|credit|deposited|payroll|pension|stipend|neft.*cr|imps.*cr|inward)'
-           OR e.preview ~* '(salary|credited|credit|deposited|payroll|pension|stipend|neft.*cr|imps.*cr|inward)'
+           e.subject ~* $4
+           OR e.content ~* $4
+           OR e.preview ~* $4
          )
        ORDER BY e.received_at DESC
        LIMIT 100`,
-      [userId]
+      [userId, `(@|\\.)(${bankDomainPattern})$`, jobDomainPattern, creditPhrasingPattern]
     );
+
+    // In-memory double validation of sender domain
+    return rows.filter((em: any) => {
+      const fromEmail = (em.from_email || '').toLowerCase();
+      const isBankDomain = KNOWN_BANK_DOMAINS.some(
+        (domain) => fromEmail.endsWith(`@${domain}`) || fromEmail.endsWith(`.${domain}`)
+      );
+      const isJobDomain = EXCLUDED_JOB_DOMAINS.some(
+        (portal) => fromEmail.includes(portal) || (em.from_name || '').toLowerCase().includes(portal)
+      );
+      return isBankDomain && !isJobDomain;
+    });
   },
 
-  async getTransactions(userId = DEFAULT_USER_ID, type?: string, limit = 100) {
+  async getTransactions(userId?: string, type?: string, limit = 1000) {
     await this.ensureTablesExist();
-    if (type && type !== 'all') {
-      return db.query(
-        `SELECT * FROM finance_transactions 
-         WHERE user_id = $1 AND type = $2 
-         ORDER BY date DESC LIMIT $3`,
-        [userId, type, limit]
-      );
+    let query = `SELECT * FROM finance_transactions WHERE 1=1`;
+    const params: any[] = [];
+    if (userId) {
+      params.push(userId);
+      query += ` AND user_id = $${params.length}`;
     }
-    return db.query(
-      `SELECT * FROM finance_transactions 
-       WHERE user_id = $1 
-       ORDER BY date DESC LIMIT $2`,
-      [userId, limit]
-    );
+    if (type && type !== 'all') {
+      params.push(type);
+      query += ` AND type = $${params.length}`;
+    }
+    params.push(limit);
+    query += ` ORDER BY date DESC LIMIT $${params.length}`;
+    return db.query(query, params);
+  },
+
+  async getTransactionSummary(userId?: string, days?: number) {
+    await this.ensureTablesExist();
+    let query = `
+      SELECT 
+        COALESCE(SUM(CASE WHEN type = 'credit' OR direction = 'credit' THEN amount ELSE 0 END), 0) as total_credited,
+        COALESCE(SUM(CASE WHEN type = 'debit' OR direction = 'debit' THEN amount ELSE 0 END), 0) as total_debited,
+        COUNT(CASE WHEN type = 'credit' OR direction = 'credit' THEN 1 END) as credit_count,
+        COUNT(CASE WHEN type = 'debit' OR direction = 'debit' THEN 1 END) as debit_count,
+        COUNT(*) as total_count
+      FROM finance_transactions 
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+    if (userId) {
+      params.push(userId);
+      query += ` AND user_id = $${params.length}`;
+    }
+    if (days && days > 0) {
+      const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+      params.push(cutoff);
+      query += ` AND date >= $${params.length}`;
+    }
+    const res = await db.queryOne(query, params);
+    const totalCredited = Number(res?.total_credited || 0);
+    const totalDebited = Number(res?.total_debited || 0);
+    return {
+      totalCredited,
+      totalDebited,
+      creditCount: Number(res?.credit_count || 0),
+      debitCount: Number(res?.debit_count || 0),
+      totalCount: Number(res?.total_count || 0),
+      netCashFlow: totalCredited - totalDebited,
+    };
   },
 
   async getCashFlowWeeklySeries(userId = DEFAULT_USER_ID) {

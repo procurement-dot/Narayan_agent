@@ -9,7 +9,7 @@ interface EmailHeaderProps {
 }
 
 export const EmailHeader: React.FC<EmailHeaderProps> = ({ onBack }) => {
-  const { openDock, goBack } = useNavigationStore();
+  const { goBack } = useNavigationStore();
   const { openNotifications, unreadNotificationsCount } = useCalendarStore();
   const handleBack = onBack || goBack;
 
@@ -43,14 +43,6 @@ export const EmailHeader: React.FC<EmailHeaderProps> = ({ onBack }) => {
                 </Text>
               </View>
             )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={openDock}
-            style={styles.spacesButton}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.spacesText}>Spaces ▾</Text>
           </TouchableOpacity>
         </View>
       </View>

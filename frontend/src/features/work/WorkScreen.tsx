@@ -248,9 +248,6 @@ export const WorkScreen: React.FC = () => {
         </TouchableOpacity>
         <Text style={styles.topbarTitle}>Work</Text>
         <View style={{ flex: 1 }} />
-        <TouchableOpacity onPress={openDock} style={styles.spacesBtn} activeOpacity={0.7}>
-          <Text style={styles.spacesBtnText}>Spaces ▾</Text>
-        </TouchableOpacity>
       </View>
 
       <View style={styles.tabsContainer}>

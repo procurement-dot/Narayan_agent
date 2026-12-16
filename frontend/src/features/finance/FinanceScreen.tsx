@@ -233,11 +233,9 @@ export const FinanceScreen: React.FC = () => {
     if (timePeriod === 'all') {
       return parsedTransactions;
     }
-    // Calculate 30-day window relative to the latest transaction in user's history
-    const latestTxDate = parsedTransactions.length > 0 ? parsedTransactions[0].date : Date.now();
-    const thirtyDaysAgo = latestTxDate - 30 * 24 * 60 * 60 * 1000;
-    const recent = parsedTransactions.filter((tx) => tx.date >= thirtyDaysAgo);
-    return recent.length > 0 ? recent : parsedTransactions;
+    // Compute 30-day window strictly from Date.now() so a single new row cannot shift the window
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    return parsedTransactions.filter((tx) => tx.date >= thirtyDaysAgo);
   }, [timePeriod, parsedTransactions]);
 
   const periodCredited = React.useMemo(() => {
@@ -251,6 +249,18 @@ export const FinanceScreen: React.FC = () => {
       .filter((tx) => tx.direction === 'debit' || tx.type === 'debit')
       .reduce((sum, tx) => sum + (tx.amountPaise ? tx.amountPaise / 100 : tx.amount), 0);
   }, [activePeriodTransactions]);
+
+  const allTimeCredited = React.useMemo(() => {
+    return parsedTransactions
+      .filter((tx) => tx.direction === 'credit' || tx.type === 'credit')
+      .reduce((sum, tx) => sum + (tx.amountPaise ? tx.amountPaise / 100 : tx.amount), 0);
+  }, [parsedTransactions]);
+
+  const allTimeDebited = React.useMemo(() => {
+    return parsedTransactions
+      .filter((tx) => tx.direction === 'debit' || tx.type === 'debit')
+      .reduce((sum, tx) => sum + (tx.amountPaise ? tx.amountPaise / 100 : tx.amount), 0);
+  }, [parsedTransactions]);
 
   const periodCreditCount = activePeriodTransactions.filter(
     (tx) => tx.direction === 'credit' || tx.type === 'credit'
@@ -426,7 +436,6 @@ export const FinanceScreen: React.FC = () => {
   return (
     <View style={styles.screenContainer}>
       <AppHeader
-        kicker="FINANCE / CLARITY"
         title="Money"
         subtitle="Assets, loans, retirement and document vault."
       />
@@ -469,25 +478,31 @@ export const FinanceScreen: React.FC = () => {
               <View style={{ flex: 1 }}>
                 <View style={styles.smsHeaderRow}>
                   <Text style={styles.smsSyncTitle}>
-                    {smsSyncSummary
+                    {parsedTransactions.length > 0
+                      ? `⚡ ${parsedTransactions.length} Verified Transactions Synced`
+                      : smsSyncSummary
                       ? `⚡ ${smsSyncSummary.bankSmsCount} Bank Transactions Synced`
                       : '⚡ Bank SMS Tracker'}
                   </Text>
-                  {smsSyncSummary && (
+                  {(parsedTransactions.length > 0 || smsSyncSummary) && (
                     <View style={styles.liveBadge}>
                       <Text style={styles.liveBadgeText}>All History</Text>
                     </View>
                   )}
                 </View>
                 <Text style={styles.smsSyncSubtitle}>
-                  {smsSyncSummary
+                  {parsedTransactions.length > 0
+                    ? `Total: +${formatMoney(allTimeCredited)} | -${formatMoney(allTimeDebited)} · ${
+                        (smsSyncSummary?.accountsFound || []).length || 1
+                      } Accounts`
+                    : smsSyncSummary
                     ? `Total: +${formatMoney(smsSyncSummary.totalCredited)} | -${formatMoney(smsSyncSummary.totalDebited)} · ${smsSyncSummary.accountsFound.length} Accounts`
                     : 'Auto-track entire bank transaction history, cash flow & bill dues'}
                 </Text>
               </View>
 
               <View style={styles.smsActionButtons}>
-                {smsSyncSummary && (
+                {(parsedTransactions.length > 0 || smsSyncSummary) && (
                   <TouchableOpacity
                     style={styles.smsViewBtn}
                     onPress={() => setIsSmsTransactionsModalOpen(true)}
@@ -501,7 +516,7 @@ export const FinanceScreen: React.FC = () => {
                   disabled={isSyncingSms}
                 >
                   <Text style={styles.smsSyncBtnText}>
-                    {isSyncingSms ? 'Syncing...' : smsSyncSummary ? 'Re-Sync' : 'Sync All'}
+                    {isSyncingSms ? 'Syncing...' : (parsedTransactions.length > 0 || smsSyncSummary) ? 'Re-Sync' : 'Sync All'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -820,34 +835,6 @@ export const FinanceScreen: React.FC = () => {
                 </Text>
               </View>
             )}
-
-            {/* Rental Outlook */}
-            <View style={styles.sectionWrap}>
-              <Text style={styles.sectionTitle}>Rental outlook</Text>
-              <View style={styles.card}>
-                <Text style={styles.cardSubTitle}>Expected vs collected</Text>
-                <View style={styles.meterTrack}>
-                  <View
-                    style={[
-                      styles.meterFill,
-                      {
-                        width: `${Math.round(
-                          (100 * totalRentReceived) / Math.max(1, totalRentExpected)
-                        )}%`,
-                      },
-                    ]}
-                  />
-                </View>
-                <View style={styles.legendRow}>
-                  <Text style={styles.legendItem}>
-                    {formatMoney(totalRentReceived)} collected
-                  </Text>
-                  <Text style={styles.legendItem}>
-                    {formatMoney(totalRentExpected)} expected
-                  </Text>
-                </View>
-              </View>
-            </View>
           </View>
         )}
 
@@ -1844,8 +1831,8 @@ export const FinanceScreen: React.FC = () => {
                     {formatMoney(Math.abs(autoNetCashFlow))}
                   </Text>
                   <Text style={{ fontSize: 12, color: '#66786a', marginTop: 4, lineHeight: 18 }}>
-                    {smsSyncSummary
-                      ? `Calculated as Total Inflow (+${formatMoney(smsSyncSummary.totalCredited)}) minus Total Outflow (-${formatMoney(smsSyncSummary.totalDebited)}).`
+                    {parsedTransactions.length > 0 || smsSyncSummary
+                      ? `Calculated as Total Inflow (+${formatMoney(periodCredited)}) minus Total Outflow (-${formatMoney(periodDebited)}).`
                       : 'Sync your bank SMS to automatically calculate from real deposits and debits.'}
                   </Text>
                 </View>

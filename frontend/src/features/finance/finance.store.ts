@@ -106,7 +106,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
         financeApi.getLoans().catch(() => null),
         financeApi.getRecords().catch(() => null),
         financeApi.getRetirement().catch(() => null),
-        financeApi.getTransactions('all', 100).catch(() => null),
+        financeApi.getTransactions('all', 2000).catch(() => null),
       ]);
 
       // Check for user-defined net cash flow & live balance
@@ -129,16 +129,69 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
         }
       }
 
-      set((state) => ({
-        assets: assets && assets.length > 0 ? assets : state.assets,
-        loans: loans && loans.length > 0 ? loans : state.loans,
-        records: records && Object.keys(records).length > 0 ? records : state.records,
-        retirement: retirement ? retirement : state.retirement,
-        parsedTransactions: transactions && transactions.length > 0 ? transactions : state.parsedTransactions,
-        userNetCashFlow: savedUserCashFlow !== null ? savedUserCashFlow : state.userNetCashFlow,
-        userLiveBalance: savedUserLiveBalance !== null ? savedUserLiveBalance : state.userLiveBalance,
-        isLoading: false,
-      }));
+      set((state) => {
+        const allTxs = transactions && transactions.length > 0 ? transactions : state.parsedTransactions;
+        const totalCredited = allTxs
+          .filter((t) => t.direction === 'credit' || t.type === 'credit')
+          .reduce((sum, t) => sum + (t.amountPaise ? t.amountPaise / 100 : t.amount), 0);
+        const totalDebited = allTxs
+          .filter((t) => t.direction === 'debit' || t.type === 'debit')
+          .reduce((sum, t) => sum + (t.amountPaise ? t.amountPaise / 100 : t.amount), 0);
+
+        // Derive accounts if smsSyncSummary is not yet set
+        let accountsFound = state.smsSyncSummary?.accountsFound || [];
+        if (accountsFound.length === 0 && allTxs.length > 0) {
+          const accMap = new Map<string, { mask: string; bank: string; lastBalance?: number }>();
+          for (const t of allTxs) {
+            if (t.accountMask) {
+              const key = `${t.bankName}-${t.accountMask}`;
+              if (!accMap.has(key)) {
+                accMap.set(key, {
+                  bank: t.bankName,
+                  mask: t.accountMask,
+                  lastBalance: t.balance,
+                });
+              }
+            }
+          }
+          accountsFound = Array.from(accMap.values());
+        }
+
+        const updatedSummary = state.smsSyncSummary
+          ? {
+              ...state.smsSyncSummary,
+              totalCredited,
+              totalDebited,
+              creditCount: allTxs.filter((t) => t.direction === 'credit' || t.type === 'credit').length,
+              debitCount: allTxs.filter((t) => t.direction === 'debit' || t.type === 'debit').length,
+              bankSmsCount: allTxs.length,
+            }
+          : accountsFound.length > 0
+          ? {
+              totalSmsScanned: allTxs.length,
+              bankSmsCount: allTxs.length,
+              debitCount: allTxs.filter((t) => t.direction === 'debit' || t.type === 'debit').length,
+              creditCount: allTxs.filter((t) => t.direction === 'credit' || t.type === 'credit').length,
+              billCount: allTxs.filter((t) => t.type === 'bill').length,
+              totalDebited,
+              totalCredited,
+              accountsFound,
+              lastSyncTimestamp: Date.now(),
+            }
+          : null;
+
+        return {
+          assets: assets && assets.length > 0 ? assets : state.assets,
+          loans: loans && loans.length > 0 ? loans : state.loans,
+          records: records && Object.keys(records).length > 0 ? records : state.records,
+          retirement: retirement ? retirement : state.retirement,
+          parsedTransactions: allTxs,
+          smsSyncSummary: updatedSummary,
+          userNetCashFlow: savedUserCashFlow !== null ? savedUserCashFlow : state.userNetCashFlow,
+          userLiveBalance: savedUserLiveBalance !== null ? savedUserLiveBalance : state.userLiveBalance,
+          isLoading: false,
+        };
+      });
     } catch (e) {
       console.warn('[FinanceStore] Offline fallback active:', e);
       set({ isLoading: false });
@@ -327,7 +380,26 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
             }
           }
           current.sort((a, b) => b.date - a.date);
-          return { parsedTransactions: current };
+
+          const totalCredited = current
+            .filter((t) => t.direction === 'credit' || t.type === 'credit')
+            .reduce((sum, t) => sum + (t.amountPaise ? t.amountPaise / 100 : t.amount), 0);
+          const totalDebited = current
+            .filter((t) => t.direction === 'debit' || t.type === 'debit')
+            .reduce((sum, t) => sum + (t.amountPaise ? t.amountPaise / 100 : t.amount), 0);
+
+          const updatedSummary = state.smsSyncSummary
+            ? {
+                ...state.smsSyncSummary,
+                totalCredited,
+                totalDebited,
+                creditCount: current.filter((t) => t.direction === 'credit' || t.type === 'credit').length,
+                debitCount: current.filter((t) => t.direction === 'debit' || t.type === 'debit').length,
+                bankSmsCount: current.length,
+              }
+            : null;
+
+          return { parsedTransactions: current, smsSyncSummary: updatedSummary };
         });
       }
       return res;

@@ -1,4 +1,238 @@
-import { financeRepository } from './finance.repository.js';
+import {
+  financeRepository,
+  KNOWN_BANK_DOMAINS,
+  EXCLUDED_JOB_DOMAINS,
+  DOMAIN_TO_BANK_NAME,
+} from './finance.repository.js';
+
+export const PROMO_DROP_REGEX =
+  /\b(?:pre-?approved|loan offer|apply now|avail loan|congratulations you are eligible|credit card offer|flat \d+% off|limited period offer|instant loan|apply for loan|upgrade your card)\b/i;
+
+export const OTP_DROP_REGEX =
+  /(?:is your otp|otp is|use otp|valid for \d+ min|one-time password)/i;
+
+export const JOB_OFFER_REGEX =
+  /\b(?:job|jobs|hiring|apply|vacancy|vacancies|per month|a month|per annum|lpa|ctc|salary range|expected salary|openings|recommended jobs|job alert|resume|recruiter|interview|internship|urgent hiring|application status)\b/i;
+
+export const AMOUNT_RANGE_REGEX =
+  /(?:rs\.?|inr|₹|रु\.?)\s*[\d,]+(?:\.\d{1,2})?\s*(?:-|–|—|to)\s*(?:rs\.?|inr|₹|रु\.?)?\s*[\d,]+(?:\.\d{1,2})?/i;
+
+export const CREDIT_TRANSACTION_PATTERNS = [
+  /credited\s+to\s+(?:your\s+)?(?:a\/c|account)/i,
+  /has\s+been\s+credited/i,
+  /(?:a\/c|account)\s*(?:no\.?)?\s*[*xX\d]*\s*credited/i,
+  /(?:neft|imps|upi|rtgs)\s*(?:credit|cr\b|inward)/i,
+  /salary\s+(?:has\s+been\s+)?credited/i,
+  /credited\s+with\s+(?:rs\.?|inr|₹)?\s*[\d,]+/i,
+  /deposit\s+of\s+(?:rs\.?|inr|₹)?\s*[\d,]+(?:\.\d{1,2})?\s+(?:has\s+been\s+)?credited/i,
+];
+
+export function deriveBankName(fromEmail?: string, _fullText?: string): string | null {
+  const emailLower = (fromEmail || '').toLowerCase();
+  for (const [domain, name] of Object.entries(DOMAIN_TO_BANK_NAME)) {
+    if (emailLower.endsWith(`@${domain}`) || emailLower.endsWith(`.${domain}`)) {
+      return name;
+    }
+  }
+  return null;
+}
+
+export function deriveAccountMask(fullText: string): string | null {
+  const match = fullText.match(
+    /(?:a\/c|account|acct)\s*(?:no\.?|number)?\s*(?:ending\s+(?:in|with)\s+)?[:\s-]*[*xX\.\s]*(\d{3,4})\b/i
+  );
+  if (match && match[1]) {
+    return `•••• ${match[1]}`;
+  }
+  const secondary = fullText.match(/\b[*xX]{2,}(\d{3,4})\b/);
+  if (secondary && secondary[1]) {
+    return `•••• ${secondary[1]}`;
+  }
+  return null;
+}
+
+export function extractNearestAmount(
+  fullText: string,
+  creditPhraseIndex: number
+): { amount: number; index: number } | null {
+  const amountRegex =
+    /(?:rs\.?|inr|₹|रु\.?)\s*([\d,]+(?:\.\d{1,2})?)|([\d,]+(?:\.\d{1,2})?)\s*(?:rs\.?|inr|₹|रु\.?)/gi;
+  let match: RegExpExecArray | null;
+  let bestCandidate: { amount: number; distance: number; index: number } | null = null;
+
+  while ((match = amountRegex.exec(fullText)) !== null) {
+    const rawStr = (match[1] || match[2] || '').replace(/,/g, '');
+    const num = parseFloat(rawStr);
+    if (!isNaN(num) && num >= 50 && num <= 10000000) {
+      const matchIndex = match.index;
+      const distance = Math.abs(matchIndex - creditPhraseIndex);
+      if (!bestCandidate || distance < bestCandidate.distance) {
+        bestCandidate = { amount: num, distance, index: matchIndex };
+      }
+    }
+  }
+
+  if (!bestCandidate) {
+    const directRegex =
+      /(?:credited\s+(?:with|by|of)?\s*|credit\s+of\s*)([\d,]+(?:\.\d{1,2})?)/gi;
+    while ((match = directRegex.exec(fullText)) !== null) {
+      const rawStr = (match[1] || '').replace(/,/g, '');
+      const num = parseFloat(rawStr);
+      if (!isNaN(num) && num >= 50 && num <= 10000000) {
+        const matchIndex = match.index;
+        const distance = Math.abs(matchIndex - creditPhraseIndex);
+        if (!bestCandidate || distance < bestCandidate.distance) {
+          bestCandidate = { amount: num, distance, index: matchIndex };
+        }
+      }
+    }
+  }
+
+  return bestCandidate ? { amount: bestCandidate.amount, index: bestCandidate.index } : null;
+}
+
+export function extractRefOrUtr(fullText: string): string | null {
+  const refMatch = fullText.match(
+    /\b(?:ref(?:\.|erence)?\s*(?:no\.?|id|num)?|utr(?:\s*no\.?)?|rrn|txn(?:\s*id)?|transaction\s*id)\s*[:\s-]*([A-Za-z0-9]{8,25})\b/i
+  );
+  if (refMatch && refMatch[1]) {
+    return refMatch[1].trim();
+  }
+  return null;
+}
+
+export interface ParsedEmailCreditResult {
+  valid: boolean;
+  reason?: string;
+  data?: {
+    id: string;
+    amount: number;
+    amountPaise: number;
+    type: 'credit';
+    direction: 'credit';
+    isExpense: false;
+    bankName: string;
+    accountMask: string;
+    merchant: string;
+    category: 'salary' | 'income';
+    rawBody: string;
+    date: number;
+    refId: string;
+    source: 'email';
+    emailId?: string;
+  };
+}
+
+export function validateAndParseEmailCredit(em: {
+  id?: string;
+  subject?: string;
+  preview?: string;
+  content?: string;
+  from_name?: string;
+  from_email?: string;
+  received_at?: string | number | Date;
+}): ParsedEmailCreditResult {
+  const fullText = `${em.subject || ''} ${em.preview || ''} ${em.content || ''}`;
+  const fromEmail = (em.from_email || '').toLowerCase();
+  const fromName = (em.from_name || '').toLowerCase();
+
+  // 1. Exclude job portal domains and senders
+  if (EXCLUDED_JOB_DOMAINS.some((p) => fromEmail.includes(p) || fromName.includes(p))) {
+    return { valid: false, reason: 'Sender is a known job portal / career platform' };
+  }
+
+  // 2. Reject promotional loan / card offers and OTPs
+  if (PROMO_DROP_REGEX.test(fullText)) {
+    return { valid: false, reason: 'Marketing promo / loan offer detected' };
+  }
+  if (OTP_DROP_REGEX.test(fullText)) {
+    return { valid: false, reason: 'OTP / security verification email' };
+  }
+
+  // 3. Reject job / hiring / recruiter keywords
+  if (JOB_OFFER_REGEX.test(fullText)) {
+    return { valid: false, reason: 'Contains job/offer or hiring terminology' };
+  }
+
+  // 4. Reject salary / amount ranges (₹X – ₹Y)
+  if (AMOUNT_RANGE_REGEX.test(fullText)) {
+    return { valid: false, reason: 'Contains amount range (not a discrete transaction)' };
+  }
+
+  // 5. Require bank sender domain
+  const bankName = deriveBankName(fromEmail, fullText);
+  if (!bankName) {
+    return { valid: false, reason: 'Sender domain is not a recognized bank domain' };
+  }
+
+  // 6. Require genuine credit transaction phrasing
+  let creditPhraseMatch: RegExpExecArray | null = null;
+  for (const pattern of CREDIT_TRANSACTION_PATTERNS) {
+    const m = pattern.exec(fullText);
+    if (m) {
+      creditPhraseMatch = m;
+      break;
+    }
+  }
+  if (!creditPhraseMatch) {
+    return { valid: false, reason: 'Lacks verified credit transaction wording' };
+  }
+
+  // 7. Derive account mask (do not guess or hardcode)
+  const accountMask = deriveAccountMask(fullText);
+  if (!accountMask) {
+    return { valid: false, reason: 'Could not derive account mask from email' };
+  }
+
+  // 8. Extract nearest amount to credit phrase
+  const extracted = extractNearestAmount(fullText, creditPhraseMatch.index);
+  if (!extracted) {
+    return { valid: false, reason: 'Could not extract valid transaction amount near credit phrase' };
+  }
+
+  const numVal = extracted.amount;
+  const amountPaise = Math.round(numVal * 100);
+
+  // 9. Direction & Category
+  const isSalary = /\b(?:salary|payroll|stipend|pension)\b/i.test(fullText);
+  const category: 'salary' | 'income' = isSalary ? 'salary' : 'income';
+
+  // 10. Date
+  const dateMs = em.received_at ? new Date(em.received_at).getTime() : Date.now();
+
+  // 11. Ref / UTR
+  const refUtr = extractRefOrUtr(fullText);
+  const emailId = em.id || `gen-${Date.now()}`;
+
+  let merchant = em.from_name || `${bankName} Credit`;
+  if (merchant.includes('<')) {
+    merchant = merchant.split('<')[0].trim();
+  }
+  if (isSalary && !merchant.toLowerCase().includes('salary')) {
+    merchant = `${merchant} (Salary)`;
+  }
+
+  return {
+    valid: true,
+    data: {
+      id: `email-credit-${emailId}`,
+      amount: numVal,
+      amountPaise,
+      type: 'credit',
+      direction: 'credit',
+      isExpense: false,
+      bankName,
+      accountMask,
+      merchant,
+      category,
+      rawBody: `[Email Inflow Alert] ${em.subject || ''}: ${em.preview || em.content || ''}`.slice(0, 300),
+      date: dateMs,
+      refId: refUtr || emailId,
+      source: 'email',
+      emailId,
+    },
+  };
+}
 
 export const financeService = {
   async getOverview(userId?: string) {
@@ -183,7 +417,7 @@ export const financeService = {
     };
   },
 
-  async getTransactions(userId: string | undefined, type?: string, limit = 100) {
+  async getTransactions(userId: string | undefined, type?: string, limit = 1000) {
     const raw = await financeRepository.getTransactions(userId, type, limit);
     return raw.map((t) => ({
       id: t.id,
@@ -207,53 +441,44 @@ export const financeService = {
     }));
   },
 
+  async getTransactionSummary(userId?: string, days?: number) {
+    return financeRepository.getTransactionSummary(userId, days);
+  },
+
   async syncEmailCredits(userId: string | undefined) {
     const rawEmails = await financeRepository.getPotentialCreditEmails(userId);
-    const existingTxs = await financeRepository.getTransactions(userId, 'credit', 200);
+    const existingTxs = await financeRepository.getTransactions(userId, undefined, 2000);
 
     const emailCredits: any[] = [];
 
-    const PROMO_DROP_REGEX =
-      /\b(?:pre-?approved|loan offer|apply now|avail loan|congratulations you are eligible|credit card offer|flat \d+% off)\b/i;
-    const OTP_DROP_REGEX =
-      /(?:is your otp|otp is|use otp|valid for \d+ min|one-time password)/i;
-    const RUPEE_AMOUNT_REGEX =
-      /(?:rs\.?|inr|₹|रु\.?)\s*([\d,]+(?:\.\d{1,2})?)|\b(?:credited|credit|deposited|salary)\s+(?:by|for|of)?\s*(?:rs\.?|inr|₹|रु\.?)?\s*([\d,]+(?:\.\d{1,2})?)/i;
-
     for (const em of rawEmails) {
-      const fullText = `${em.subject || ''} ${em.preview || ''} ${em.content || ''}`;
-
-      // Gate 1: Anti-Spam / Anti-Promo & Anti-OTP
-      if (PROMO_DROP_REGEX.test(fullText) || OTP_DROP_REGEX.test(fullText)) {
+      const parsed = validateAndParseEmailCredit(em);
+      if (!parsed.valid || !parsed.data) {
         continue;
       }
 
-      // Gate 2: Amount Detection
-      const amtMatch = fullText.match(RUPEE_AMOUNT_REGEX);
-      if (!amtMatch) continue;
+      const tx = parsed.data;
 
-      const rawNumStr = (amtMatch[1] || amtMatch[2] || '').replace(/,/g, '');
-      const numVal = parseFloat(rawNumStr);
-      if (isNaN(numVal) || numVal <= 0) continue;
+      // 1. Check if email credit ID already recorded
+      if (existingTxs.some((et) => et.id === tx.id)) {
+        continue;
+      }
 
-      // Filter out small test or non-credit figures (< ₹50) or absurdly large (> 1 Cr)
-      if (numVal < 50 || numVal > 10000000) continue;
+      // 2. Stronger dedup: dedup by ref/UTR number when present
+      if (
+        tx.refId &&
+        tx.refId !== em.id &&
+        existingTxs.some((et) => et.ref_id && et.ref_id.toLowerCase() === tx.refId.toLowerCase())
+      ) {
+        continue;
+      }
 
-      const amountPaise = Math.round(numVal * 100);
-
-      // Gate 3: Direction & Category
-      const isSalary = /\b(?:salary|payroll|stipend|pension)\b/i.test(fullText);
-      const category = isSalary ? 'salary' : 'income';
-
-      // Date
-      const dateMs = em.received_at ? new Date(em.received_at).getTime() : Date.now();
-
-      // Deduplication check: Has this exact credit already been recorded in SMS within 24h?
-      const isAlreadyInSms = existingTxs.some((tx) => {
+      // 3. Close amount & date dedup against SMS transactions (within 24h)
+      const isAlreadyInSms = existingTxs.some((et) => {
         const sameAmount =
-          (tx.amount_paise && Number(tx.amount_paise) === amountPaise) ||
-          Math.abs(Number(tx.amount) - numVal) < 0.01;
-        const closeDate = Math.abs(Number(tx.date) - dateMs) <= 24 * 60 * 60 * 1000;
+          (et.amount_paise && Number(et.amount_paise) === tx.amountPaise) ||
+          Math.abs(Number(et.amount) - tx.amount) < 0.01;
+        const closeDate = Math.abs(Number(et.date) - tx.date) <= 24 * 60 * 60 * 1000;
         return sameAmount && closeDate;
       });
 
@@ -261,30 +486,7 @@ export const financeService = {
         continue;
       }
 
-      let merchant = em.from_name || 'Employer Payroll';
-      if (merchant.includes('<')) {
-        merchant = merchant.split('<')[0].trim();
-      }
-
-      emailCredits.push({
-        id: `email-credit-${em.id}`,
-        amount: numVal,
-        amountPaise,
-        type: 'credit',
-        direction: 'credit',
-        isExpense: false,
-        bankName: 'State Bank of India',
-        accountMask: '•••• 3098',
-        merchant: isSalary ? `${merchant} (Salary)` : merchant,
-        balance: undefined,
-        dueDate: undefined,
-        category,
-        rawBody: `[Email Inflow Alert] ${em.subject}: ${em.preview || em.content || ''}`.slice(0, 300),
-        date: dateMs,
-        refId: em.id,
-        source: 'email',
-        emailId: em.id,
-      });
+      emailCredits.push(tx);
     }
 
     if (emailCredits.length > 0) {

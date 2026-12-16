@@ -133,11 +133,22 @@ export const financeController = {
     try {
       const userId = (req as any).userId;
       const type = req.query.type as string | undefined;
-      const limit = Number(req.query.limit) || 100;
+      const limit = Number(req.query.limit) || 1000;
       const data = await financeService.getTransactions(userId, type, limit);
       return res.json(data);
     } catch (err: any) {
       return res.status(500).json({ error: 'Failed to fetch transactions' });
+    }
+  },
+
+  async getTransactionSummary(req: Request, res: Response) {
+    try {
+      const userId = (req as any).userId;
+      const days = req.query.days ? Number(req.query.days) : undefined;
+      const data = await financeService.getTransactionSummary(userId, days);
+      return res.json(data);
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Failed to fetch transaction summary' });
     }
   },
 

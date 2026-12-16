@@ -4,7 +4,7 @@ import { colors, radii, spacing, typography } from '../../shared/theme/tokens';
 import { useNavigationStore } from './navigation.store';
 
 interface AppHeaderProps {
-  kicker: string;
+  kicker?: string;
   title: string;
   subtitle?: string;
   showBack?: boolean;
@@ -16,12 +16,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   subtitle,
   showBack = true,
 }) => {
-  const { goBack, openDock, currentSpace } = useNavigationStore();
+  const { goBack, currentSpace } = useNavigationStore();
   const canGoBack = showBack && currentSpace !== 'today';
+  const hasKicker = Boolean(kicker && kicker.trim().length > 0);
 
   return (
     <View style={styles.container}>
-      <View style={styles.topRow}>
+      <View style={[styles.topRow, !hasKicker && styles.topRowInline]}>
         <View style={styles.leftGroup}>
           {canGoBack && (
             <TouchableOpacity
@@ -29,22 +30,18 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               style={styles.backButton}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Text style={styles.backChevron}>‹</Text>
+              <Text style={hasKicker ? styles.backChevron : styles.backChevronInline}>‹</Text>
             </TouchableOpacity>
           )}
-          <Text style={styles.kicker}>{kicker.toUpperCase()}</Text>
+          {hasKicker ? (
+            <Text style={styles.kicker}>{kicker!.toUpperCase()}</Text>
+          ) : (
+            <Text style={styles.titleInline}>{title}</Text>
+          )}
         </View>
-
-        <TouchableOpacity
-          onPress={openDock}
-          style={styles.spacesButton}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.spacesText}>Spaces ▾</Text>
-        </TouchableOpacity>
       </View>
 
-      <Text style={styles.title}>{title}</Text>
+      {hasKicker && <Text style={styles.title}>{title}</Text>}
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </View>
   );
@@ -62,6 +59,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: spacing.xs,
   },
+  topRowInline: {
+    marginBottom: 0,
+  },
   leftGroup: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -73,6 +73,12 @@ const styles = StyleSheet.create({
   backChevron: {
     fontSize: 24,
     lineHeight: 24,
+    color: colors.ink,
+    fontWeight: '300',
+  },
+  backChevronInline: {
+    fontSize: 28,
+    lineHeight: 32,
     color: colors.ink,
     fontWeight: '300',
   },
@@ -102,6 +108,13 @@ const styles = StyleSheet.create({
     color: colors.ink,
     letterSpacing: -0.8,
     marginTop: 2,
+  },
+  titleInline: {
+    fontSize: 30,
+    lineHeight: 34,
+    fontFamily: 'Georgia',
+    color: colors.ink,
+    letterSpacing: -0.8,
   },
   subtitle: {
     fontSize: 12,
