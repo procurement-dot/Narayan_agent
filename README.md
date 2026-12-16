@@ -68,6 +68,19 @@ npm run start
 * **To test in Chrome / Edge (Instant):** Press `w` in the terminal to open the web view.
 * **To test on your phone:** Install the **Expo Go** app on your iPhone or Android, and scan the QR code printed in the terminal.
 
+### 2. Backend (API)
+
+Configure `DATABASE_URL` or `DIRECT_URL` in `backend/.env`, then run:
+
+```bash
+cd backend
+npm install
+npm run db:migrate
+npm run dev
+```
+
+The migration command creates the Spirit meditation and intention tables alongside the other module schemas. Live Travel fares also require optional `AMADEUS_CLIENT_ID` and `AMADEUS_CLIENT_SECRET` values.
+
 ---
 
 ## 🧩 The 13 Spaces in NRYN

@@ -51,3 +51,34 @@ export const INTEGRATION_CONNECTIONS: IntegrationConnection[] = [
     type: 'local',
   },
 ];
+
+export const WORK_INTEGRATION_CONNECTIONS: IntegrationConnection[] = [
+  {
+    id: 'sips',
+    name: 'SIPS (Infra Project Tracker)',
+    desc: 'Live project portfolio, site progress & budgets (Supabase)',
+    connected: true,
+    type: 'local',
+  },
+  {
+    id: 'gmail',
+    name: 'Gmail · Work Email',
+    desc: 'Client payment reminders & meeting invites',
+    connected: false,
+    type: 'oauth',
+  },
+  {
+    id: 'calendar',
+    name: 'Google Calendar',
+    desc: 'Two-way sync for site reviews, dues & milestones',
+    connected: false,
+    type: 'oauth',
+  },
+  {
+    id: 'wa_business',
+    name: 'WhatsApp · Business Dispatch',
+    desc: 'One-tap invoice follow-up drafts via wa.me',
+    connected: true,
+    type: 'system',
+  },
+];

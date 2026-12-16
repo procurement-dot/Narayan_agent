@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { FONTS } from './fonts';
 
 export const colors = {
@@ -58,6 +59,7 @@ export const typography = {
     uiRegular: FONTS.regular,
     uiMedium: FONTS.regular,
     serifRegular: FONTS.serif,
+    monoRegular: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   kicker: {
     fontSize: 10,

@@ -24,6 +24,7 @@ class MainApplication : Application(), ReactApplication {
             val packages = PackageList(this).packages.toMutableList()
             packages.add(SmsReaderPackage())
             packages.add(LockScreenPackage())
+            packages.add(MeetingAudioRecorderPackage())
             return packages
           }
 

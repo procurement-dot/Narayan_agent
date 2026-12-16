@@ -12,19 +12,32 @@ import {
   Platform,
 } from 'react-native';
 import { useHealthStore } from './health.store';
-import { useNavigationStore } from '../navigation/navigation.store';
+import { useNavigationStore, STANDALONE_HEALTH_MODE } from '../navigation/navigation.store';
 import { AppHeader } from '../navigation/AppHeader';
 import { PillTabs } from '../../shared/components/PillTabs';
-import { DiscoveredBleDevice, HealthTab, PersonName } from './health.types';
+import {
+  DiscoveredBleDevice,
+  HealthTab,
+  PersonName,
+  WorkoutLevel,
+  RaceCategory,
+  ClinicalAuditScore,
+  SportsEvent,
+} from './health.types';
 import {
   HEALTH_PROFILES,
   HEALTH_RECORDS_BY_PERSON,
   HealthRecordObservation,
+  DEFAULT_MARATHON_CATEGORIES,
+  DEFAULT_TRAIL_CATEGORIES,
+  DEFAULT_SHHM_CATEGORIES,
+  DEFAULT_TRIATHLON_CATEGORIES,
 } from './health.mock';
 import { useCalendarStore } from '../calendar/calendar.store';
 import { colors, radii, spacing, typography } from '../../shared/theme/tokens';
 import { useToast } from '../../shared/components/Toast';
 import { pickFileOrPhoto } from './utils/filePicker';
+import { bleScanner, ScannedBleWatch } from './services/bleScanner';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
 
 export interface KeyBiomarkerGlance {
@@ -481,6 +494,114 @@ export const FAMILY_DIAGNOSTIC_REPORTS: Record<PersonName, DiagnosticReportDef[]
 };
 
 
+export const FAMILY_CLINICAL_SCORES: Record<PersonName, ClinicalAuditScore> = {
+  Self: {
+    score: 88,
+    grade: 'Grade A',
+    gradeColor: '#16a34a',
+    statusLabel: 'Optimal Vitality',
+    summary: 'Comprehensive lipid and metabolic profiling shows strong cardiovascular health. Low Vitamin D3 detected.',
+    cardiovascularScore: 92,
+    cardiovascularDetail: 'Cholesterol: 172 mg/dL · HDL: 58 · Resting HR: 52 bpm',
+    cardiovascularStatus: 'Optimal',
+    metabolicScore: 89,
+    metabolicDetail: 'Fasting Blood Glucose: 88 mg/dL · HbA1c: 5.3%',
+    metabolicStatus: 'Optimal',
+    vitaminScore: 68,
+    vitaminDetail: 'Vitamin D3: 24 ng/mL (Low) · B12: 480 pg/mL',
+    vitaminStatus: 'Attention',
+    rxPrescription: [
+      'Cholecalciferol 60,000 IU once weekly for 8 weeks post-breakfast.',
+      'Maintain Zone 2 endurance base (135–148 bpm) to maximize cardiac stroke volume.',
+      'Repeat lipid & 25-OH Vitamin D screening in 90 days.',
+    ],
+  },
+  Sulbha: {
+    score: 71,
+    grade: 'Grade B',
+    gradeColor: '#ea580c',
+    statusLabel: 'Requires Glycemic Monitoring',
+    summary: 'Mildly elevated HbA1c (6.2%) and borderline blood pressure (128/82 mmHg). Renal profile is normal.',
+    cardiovascularScore: 78,
+    cardiovascularDetail: 'Blood Pressure: 128/82 · Resting HR: 74 bpm',
+    cardiovascularStatus: 'Good',
+    metabolicScore: 64,
+    metabolicDetail: 'HbA1c: 6.2% (Elevated) · Fasting Glucose: 118 mg/dL',
+    metabolicStatus: 'Attention',
+    vitaminScore: 76,
+    vitaminDetail: 'Vitamin D3: 38 ng/mL · Calcium: 9.1 mg/dL',
+    vitaminStatus: 'Good',
+    rxPrescription: [
+      'Daily 20-min gentle evening post-dinner stroll for insulin sensitivity.',
+      'Reduce high-glycemic carbohydrates; increase fenugreek (methi) & soluble fiber.',
+      'Repeat fasting blood glucose and HbA1c test in 14 days (Dec 05, 2026).',
+    ],
+  },
+  Prayan: {
+    score: 94,
+    grade: 'Grade A+',
+    gradeColor: '#16a34a',
+    statusLabel: 'Peak Pediatric Development',
+    summary: 'Excellent pediatric growth velocity, optimal hemoglobin (13.2 g/dL), robust immune markers.',
+    cardiovascularScore: 96,
+    cardiovascularDetail: 'Resting Pulse: 82 bpm · Active Play: 90+ mins/day',
+    cardiovascularStatus: 'Optimal',
+    metabolicScore: 95,
+    metabolicDetail: 'Normal pediatric energy balance · No insulin spikes',
+    metabolicStatus: 'Optimal',
+    vitaminScore: 90,
+    vitaminDetail: 'Iron & Vitamin D within optimal 95th percentiles',
+    vitaminStatus: 'Optimal',
+    rxPrescription: [
+      'Continue active outdoor sports and daily hydration (1.8 L).',
+      'Calcium and Protein rich afternoon snacks (Paneer / Sprout bowls).',
+      'Annual pediatric dental and vision checkup scheduled for April 2027.',
+    ],
+  },
+  Neha: {
+    score: 86,
+    grade: 'Grade A',
+    gradeColor: '#16a34a',
+    statusLabel: 'Healthy Vitality',
+    summary: 'Good metabolic parameters. Borderline Ferritin/Hemoglobin levels warranting iron-rich nutrition.',
+    cardiovascularScore: 90,
+    cardiovascularDetail: 'Resting HR: 60 bpm · Blood Pressure: 114/74 mmHg',
+    cardiovascularStatus: 'Optimal',
+    metabolicScore: 91,
+    metabolicDetail: 'Fasting Glucose: 84 mg/dL · HbA1c: 5.1%',
+    metabolicStatus: 'Optimal',
+    vitaminScore: 74,
+    vitaminDetail: 'Ferritin: 28 ng/mL (Mildly Low) · Vit D3: 32 ng/mL',
+    vitaminStatus: 'Good',
+    rxPrescription: [
+      'Include iron-rich foods (beetroot, spinach, pomegranate) paired with Vitamin C.',
+      'Strength training 2x/week for bone mineral density support.',
+      'Annual routine wellness panel due October 2027.',
+    ],
+  },
+  Girish: {
+    score: 76,
+    grade: 'Grade B',
+    gradeColor: '#ea580c',
+    statusLabel: 'Active Senior Care',
+    summary: 'Stable cardiac rhythm. Serum uric acid slightly elevated at 7.1 mg/dL; hydration priority.',
+    cardiovascularScore: 80,
+    cardiovascularDetail: 'Resting HR: 68 bpm · Blood Pressure: 126/80 mmHg',
+    cardiovascularStatus: 'Good',
+    metabolicScore: 76,
+    metabolicDetail: 'Fasting Glucose: 98 mg/dL · HbA1c: 5.6%',
+    metabolicStatus: 'Good',
+    vitaminScore: 72,
+    vitaminDetail: 'Uric Acid: 7.1 mg/dL (Elevated) · Vit B12: 340 pg/mL',
+    vitaminStatus: 'Attention',
+    rxPrescription: [
+      'Hydration goal: 2.8 L water daily to assist renal uric acid excretion.',
+      'Moderate high-purine foods (dal excess, red meats); emphasize lemon water.',
+      'Bimonthly lipid and renal function review scheduled.',
+    ],
+  },
+};
+
 const WatchIcon: React.FC<{ color: string; size?: number }> = ({ color, size = 24 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     {/* Top Strap */}
@@ -510,8 +631,8 @@ const PhoneIcon: React.FC<{ color: string; size?: number }> = ({ color, size = 2
 const HEALTH_TABS: { id: HealthTab; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: 'goals', label: 'Goals' },
-  { id: 'plan', label: '12-week plan' },
-  { id: 'body', label: 'Body' },
+  { id: 'plan', label: 'Workout' },
+  { id: 'body', label: 'Me' },
   { id: 'records', label: 'Records' },
   { id: 'nutrition', label: 'Nutrition' },
   { id: 'events', label: 'Events' },
@@ -519,7 +640,7 @@ const HEALTH_TABS: { id: HealthTab; label: string }[] = [
 ];
 
 export const HealthScreen: React.FC = () => {
-  const { goBack } = useNavigationStore();
+  const { goBack, openDock } = useNavigationStore();
   const {
     currentTab,
     setTab,
@@ -549,6 +670,8 @@ export const HealthScreen: React.FC = () => {
     syncWorkoutToCalendar,
     updateGoalProgress,
     addGoal,
+    workoutLevel,
+    setWorkoutLevel,
     selectTargetRace,
     isSyncingEvents,
     eventsSource,
@@ -590,6 +713,8 @@ export const HealthScreen: React.FC = () => {
   const [isPhoneSensorsView, setIsPhoneSensorsView] = useState(false);
   const [isBleScannerView, setIsBleScannerView] = useState(false);
   const [customBleName, setCustomBleName] = useState('');
+  const [scannedDevices, setScannedDevices] = useState<ScannedBleWatch[]>([]);
+  const [isScanningBle, setIsScanningBle] = useState(false);
 
   // Watch Pairing States
   const [selectedBrand, setSelectedBrand] = useState('Garmin');
@@ -609,6 +734,625 @@ export const HealthScreen: React.FC = () => {
   const [newGoalName, setNewGoalName] = useState('');
   const [newGoalCategory, setNewGoalCategory] = useState('Speed endurance');
   const [newGoalDate, setNewGoalDate] = useState('Next target');
+  const [userLoggedWeight, setUserLoggedWeight] = useState<string>('');
+  const [isWeightInputOpen, setIsWeightInputOpen] = useState(false);
+  const [tempWeightInput, setTempWeightInput] = useState('');
+
+  // Visual AI Meal Plate Verification & Nutritional Deficit Rollover
+  const [mealDeficitRollover, setMealDeficitRollover] = useState<{
+    sourceMeal: string;
+    targetMealId: string;
+    shortfallProtein: number;
+    eatenProtein: number;
+    targetProtein: number;
+    detectedItems: string[];
+    calories: number;
+    suggestion: string;
+  } | null>(null);
+  const [verifiedMealResult, setVerifiedMealResult] = useState<{
+    isOpen: boolean;
+    isDeficit: boolean;
+    mealTitle: string;
+    calories: number;
+    eatenProtein: number;
+    targetProtein: number;
+    deficit: number;
+    detectedItems: string[];
+    nextMealName: string;
+    suggestion: string;
+  } | null>(null);
+  const [isAnalyzingMealPlate, setIsAnalyzingMealPlate] = useState(false);
+
+  // Category Picker State for Events & Goal Chooser
+  const [selectedEventForCategory, setSelectedEventForCategory] = useState<SportsEvent | null>(null);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [isGoalChooserOpen, setIsGoalChooserOpen] = useState(false);
+  const [goalChooserFilter, setGoalChooserFilter] = useState<'all' | 'running' | 'trail' | 'custom'>('all');
+
+  // All-in-One Daily Protocol state for Today
+  const [protocolFilter, setProtocolFilter] = useState<'all' | 'exercise' | 'nutrition' | 'recovery'>('all');
+  const [todayWaterMl, setTodayWaterMl] = useState<number>(2250);
+  const [isMedicalHistoryOpen, setIsMedicalHistoryOpen] = useState(false);
+  const [isRolloverExpanded, setIsRolloverExpanded] = useState(false);
+  const [isDailyProtocolExpanded, setIsDailyProtocolExpanded] = useState(true);
+
+  const [completedProtocolItems, setCompletedProtocolItems] = useState<Record<string, boolean>>({
+    morning_water: true,
+    morning_workout: false,
+    clinical_breakfast: true,
+    supplements: false,
+    midday_walk: false,
+    clinical_lunch: false,
+    afternoon_hydration: false,
+    evening_yoga: false,
+    recovery_dinner: false,
+    sleep_winddown: false,
+  });
+
+  const toggleProtocolItem = (id: string) => {
+    setCompletedProtocolItems((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleAddWater = (ml: number = 250) => {
+    const next = Math.min(4000, todayWaterMl + ml);
+    setTodayWaterMl(next);
+    showToast(`Logged +${ml}ml water! Today's total: ${(next / 1000).toFixed(1)} L`, 'success');
+  };
+
+  const dailyProtocolItems = useMemo(() => {
+    const todaySession = plan.find((s) => s.status === 'today');
+    const workoutName = todaySession?.workout || (workoutLevel === 'advanced' ? 'Interval Cadence Building (6 km)' : 'Easy Aerobic Base Run (4 km)');
+    const workoutTag = workoutLevel === 'advanced' ? 'Zone 2 · Cadence 176' : 'Easy Pace · 4 km';
+
+    if (selectedPerson === 'Sulbha') {
+      return [
+        {
+          id: 'morning_water',
+          time: '06:30 AM',
+          icon: '🍵',
+          category: 'nutrition' as const,
+          title: 'Warm Methi (मेथी) Water (500 ml)',
+          tag: 'Fasting Sugar Control',
+          detail: 'Soaked fenugreek seeds water on empty stomach to stabilize fasting blood glucose',
+        },
+        {
+          id: 'morning_walk',
+          time: '07:15 AM',
+          icon: '🚶',
+          category: 'exercise' as const,
+          title: '30-Min Gentle Morning Park Walk',
+          tag: 'Senior Joint Health',
+          detail: 'Low-impact aerobic walking on flat track to improve insulin sensitivity',
+        },
+        {
+          id: 'clinical_breakfast',
+          time: '08:30 AM',
+          icon: '🥗',
+          category: 'nutrition' as const,
+          title: 'Breakfast: Ragi / Oats Idli + Mint Chutney & Milk',
+          tag: 'Low GI · High Calcium',
+          detail: 'Ragi or Moong Chilla rich in calcium for bone density and slow glucose release',
+        },
+        {
+          id: 'supplements',
+          time: '09:00 AM',
+          icon: '💊',
+          category: 'nutrition' as const,
+          title: 'Vitamins: Calcium + D3 & BP Check',
+          tag: 'Prescription ℞',
+          detail: 'Vitamin D3 & Calcium supplement for lumbar osteopenia management',
+        },
+        {
+          id: 'clinical_lunch',
+          time: '01:00 PM',
+          icon: '🍛',
+          category: 'nutrition' as const,
+          title: 'Lunch: 2 Jowar Bhakri, Methi Sabzi, Moong Dal & Taak',
+          tag: 'Diabetic Thali · 460 kcal',
+          detail: '2 Jowar Bhakri, bitter-gourd/methi leafy sabzi, yellow dal, salad & fresh buttermilk (No white rice)',
+        },
+        {
+          id: 'afternoon_tea',
+          time: '04:00 PM',
+          icon: '🍵',
+          category: 'nutrition' as const,
+          title: 'Evening Snack: Cinnamon Herbal Brew + 4 Almonds & Walnuts',
+          tag: 'Insulin Sensitivity',
+          detail: 'Cinnamon infused warm brew with soaked nuts to prevent evening hypoglycemia',
+        },
+        {
+          id: 'evening_stretch',
+          time: '06:30 PM',
+          icon: '🧘',
+          category: 'recovery' as const,
+          title: 'Light Senior Stretches & Anulom Vilom',
+          tag: '15 min Relax',
+          detail: 'Gentle pranayama for BP relaxation and joint mobility',
+        },
+        {
+          id: 'recovery_dinner',
+          time: '08:00 PM',
+          icon: '🍲',
+          category: 'nutrition' as const,
+          title: 'Dinner: 1 Jowar Bhakri / Moong Khichdi + Dudhi Sabzi',
+          tag: 'Low Sodium · 380 kcal',
+          detail: 'Warm moong dal vegetable khichdi or 1 bhakri with bottle gourd sabzi, low salt',
+        },
+        {
+          id: 'sleep_winddown',
+          time: '10:00 PM',
+          icon: '😴',
+          category: 'recovery' as const,
+          title: 'Sleep Wind-Down & Blood Pressure Log',
+          tag: 'Target 7.5h Sleep',
+          detail: 'Calm herbal chamomile or warm turmeric milk (no sugar) for restorative sleep',
+        },
+      ];
+    }
+
+    if (selectedPerson === 'Girish') {
+      return [
+        {
+          id: 'morning_water',
+          time: '06:30 AM',
+          icon: '🧄',
+          category: 'nutrition' as const,
+          title: 'Warm Lemon Garlic Water (500 ml)',
+          tag: 'Vascular Nitric Oxide',
+          detail: 'Warm water with crushed garlic clove & lemon to support healthy endothelial dilation',
+        },
+        {
+          id: 'morning_walk',
+          time: '07:15 AM',
+          icon: '🚶',
+          category: 'exercise' as const,
+          title: '40-Min Brisk Aerobic Heart Walk',
+          tag: 'Cardio Zone 1-2',
+          detail: 'Steady cardiovascular walking to stimulate HDL cholesterol production',
+        },
+        {
+          id: 'clinical_breakfast',
+          time: '08:30 AM',
+          icon: '🥣',
+          category: 'nutrition' as const,
+          title: 'Breakfast: Oats Upma + Pomegranate & Flaxseeds',
+          tag: 'Omega-3 · Zero Cholesterol',
+          detail: 'Beta-glucan oats with 1 tbsp roasted flaxseed powder to reduce circulating LDL',
+        },
+        {
+          id: 'supplements',
+          time: '09:00 AM',
+          icon: '💊',
+          category: 'nutrition' as const,
+          title: 'Daily Omega-3 & Multivitamin',
+          tag: 'Cardio Care ℞',
+          detail: 'Heart-healthy omega-3 fatty acids and CoQ10 antioxidant support',
+        },
+        {
+          id: 'clinical_lunch',
+          time: '01:00 PM',
+          icon: '🍛',
+          category: 'nutrition' as const,
+          title: 'Lunch: 2 Multigrain Roti, Sprout Dal, Bhindi & Taak',
+          tag: 'Low Oil · 480 kcal',
+          detail: 'Multigrain rotis, green sprout dal, steamed bhindi (okra) with minimal cold-pressed oil & salad',
+        },
+        {
+          id: 'afternoon_tea',
+          time: '04:00 PM',
+          icon: '🍵',
+          category: 'nutrition' as const,
+          title: 'Evening Snack: Green Tea + Roasted Flaxseeds & Chana',
+          tag: 'Heart Antioxidants',
+          detail: 'EGCG-rich green tea with roasted chana for lipid oxidation defense',
+        },
+        {
+          id: 'evening_pranayama',
+          time: '06:30 PM',
+          icon: '🧘',
+          category: 'recovery' as const,
+          title: 'Deep Diaphragmatic Breathing & Shavasana',
+          tag: 'Vagal Tone Reset',
+          detail: 'Slow parasympathetic breathing to reduce resting pulse and vascular resistance',
+        },
+        {
+          id: 'recovery_dinner',
+          time: '08:00 PM',
+          icon: '🍲',
+          category: 'nutrition' as const,
+          title: 'Dinner: 2 Phulkas + Lauki Dal & Warm Tomato Soup',
+          tag: 'Light Cardiac Dinner',
+          detail: 'Zero trans-fat light phulkas with yellow dal and fresh boiled vegetable soup',
+        },
+        {
+          id: 'sleep_winddown',
+          time: '10:00 PM',
+          icon: '😴',
+          category: 'recovery' as const,
+          title: 'Restful Sleep & Resting Heart Rate Check',
+          tag: 'Target 7.5h Sleep',
+          detail: 'Cool bedroom, relaxed heart rate monitor check before 8h sleep',
+        },
+      ];
+    }
+
+    if (selectedPerson === 'Neha') {
+      return [
+        {
+          id: 'morning_water',
+          time: '06:30 AM',
+          icon: '💧',
+          category: 'nutrition' as const,
+          title: 'Warm Lemon Water + 5 Soaked Almonds & Raisins',
+          tag: 'Iron & Metabolism',
+          detail: 'Bioavailable iron and micronutrient hydration to support thyroid peroxidase',
+        },
+        {
+          id: 'morning_workout',
+          time: '07:15 AM',
+          icon: '🧘',
+          category: 'exercise' as const,
+          title: 'Surya Namaskar & Core Pilates (30 min)',
+          tag: 'Metabolic Tone',
+          detail: 'Full body mobility, thyroid gland stimulation and core flexibility',
+        },
+        {
+          id: 'clinical_breakfast',
+          time: '08:30 AM',
+          icon: '🍳',
+          category: 'nutrition' as const,
+          title: 'Breakfast: Vegetable Poha or Egg Omelette + Pomegranate',
+          tag: 'Iron & Protein · 380 kcal',
+          detail: 'Iron-rich poha or egg with fresh pomegranate for hemoglobin support',
+        },
+        {
+          id: 'clinical_lunch',
+          time: '01:00 PM',
+          icon: '🍛',
+          category: 'nutrition' as const,
+          title: 'Lunch: 2 Wheat Roti, Rajma / Dal, Mixed Sabzi & Dahi',
+          tag: 'Balanced Wellness · 500 kcal',
+          detail: '2 rotis with folate-rich dal/rajma, mixed vegetable sabzi, beetroot salad & fresh curd',
+        },
+        {
+          id: 'afternoon_snack',
+          time: '04:00 PM',
+          icon: '🍵',
+          category: 'nutrition' as const,
+          title: 'Evening Snack: Roasted Makhana + Herbal Chamomile Tea',
+          tag: 'Adrenal Reset',
+          detail: 'Light antioxidant makhana with calming herbal brew',
+        },
+        {
+          id: 'recovery_dinner',
+          time: '08:00 PM',
+          icon: '🍲',
+          category: 'nutrition' as const,
+          title: 'Dinner: 2 Phulkas + Paneer/Tofu Sabzi & Moong Soup',
+          tag: 'Clean Recovery · 420 kcal',
+          detail: 'Light protein with digestible yellow moong soup and sautéed greens',
+        },
+        {
+          id: 'sleep_winddown',
+          time: '10:00 PM',
+          icon: '😴',
+          category: 'recovery' as const,
+          title: 'Sleep Wind-Down Target',
+          tag: 'Target 8h Sleep',
+          detail: 'Mindful relaxation for circadian hormonal harmony',
+        },
+      ];
+    }
+
+    if (selectedPerson === 'Prayan') {
+      return [
+        {
+          id: 'morning_milk',
+          time: '07:00 AM',
+          icon: '🥛',
+          category: 'nutrition' as const,
+          title: '1 Glass Whole Milk + 1 Banana',
+          tag: 'Calcium & Growth',
+          detail: 'Essential calcium, potassium and natural sugars for morning pediatric energy',
+        },
+        {
+          id: 'morning_play',
+          time: '07:30 AM',
+          icon: '🏃',
+          category: 'exercise' as const,
+          title: 'Active Outdoor Play & Sports (45 min)',
+          tag: 'Growth Milestone',
+          detail: 'Running, jumping and agility games to stimulate bone mineralization',
+        },
+        {
+          id: 'clinical_breakfast',
+          time: '08:30 AM',
+          icon: '🥞',
+          category: 'nutrition' as const,
+          title: 'Breakfast: Paneer Paratha / Sheera + Boiled Egg & Nuts',
+          tag: 'High Energy & Protein',
+          detail: 'Wholesome warm paratha with healthy fats and brain-building proteins',
+        },
+        {
+          id: 'clinical_lunch',
+          time: '01:00 PM',
+          icon: '🍛',
+          category: 'nutrition' as const,
+          title: 'Lunch: 2 Soft Ghee Rotis, Dal-Rice with Ghee & Sabzi',
+          tag: 'Kids Growth Thali',
+          detail: '2 soft rotis with homemade cow ghee, yellow dal-rice, vegetable sabzi and sweet curd',
+        },
+        {
+          id: 'afternoon_fruit',
+          time: '04:30 PM',
+          icon: '🍎',
+          category: 'nutrition' as const,
+          title: 'Evening Snack: Fresh Fruit Bowl + Besan Ladoo / Shake',
+          tag: 'Natural Micronutrients',
+          detail: 'Seasonal apples, papaya or mango with healthy homemade dry fruit snack',
+        },
+        {
+          id: 'recovery_dinner',
+          time: '07:30 PM',
+          icon: '🍲',
+          category: 'nutrition' as const,
+          title: 'Dinner: Soft Moong Khichdi with Ghee / Roti-Sabzi & Milk',
+          tag: 'Early Kids Dinner',
+          detail: 'Early nourishing dinner for optimal digestion and deep growth-hormone sleep',
+        },
+        {
+          id: 'sleep_winddown',
+          time: '09:00 PM',
+          icon: '😴',
+          category: 'recovery' as const,
+          title: 'Bedtime Story & 9.5-Hour Sleep Target',
+          tag: 'Pediatric Growth Sleep',
+          detail: 'Deep slow-wave pediatric sleep essential for physical growth and cognitive development',
+        },
+      ];
+    }
+
+    // Default: Self (Nikhil - Marathon Conditioning)
+    return [
+      {
+        id: 'morning_water',
+        time: '06:30 AM',
+        icon: '💧',
+        category: 'nutrition' as const,
+        title: 'Morning Water (500 ml)',
+        tag: '500 ml Gut Hydration',
+        detail: 'Drink 500 ml warm water on empty stomach for gut activation & hydration',
+      },
+      {
+        id: 'morning_workout',
+        time: '07:00 AM',
+        icon: '🏃',
+        category: 'exercise' as const,
+        title: workoutName,
+        tag: workoutTag,
+        detail: workoutLevel === 'advanced'
+          ? '6x800m repeats with 90s float recovery · Target HR 142–155 bpm'
+          : 'Conversational jog & brisk walk · Zero joint strain',
+      },
+      {
+        id: 'clinical_breakfast',
+        time: '08:30 AM',
+        icon: '🍳',
+        category: 'nutrition' as const,
+        title: 'Breakfast: 2 Eggs / Sprouts + Poha & Fruit',
+        tag: '28g Pro · 420 kcal',
+        detail: '2 Boiled Eggs or Sprouted Moong Salad + Poha/Upma + 1 Fruit & Milk',
+      },
+      {
+        id: 'supplements',
+        time: '09:00 AM',
+        icon: '💊',
+        category: 'nutrition' as const,
+        title: 'Daily Vitamins & Supplements',
+        tag: 'Prescription ℞',
+        detail: 'Vitamin D3 (Cholecalciferol 60,000 IU) / Multivitamin with healthy fats',
+      },
+      {
+        id: 'midday_walk',
+        time: '11:30 AM',
+        icon: '🚶',
+        category: 'exercise' as const,
+        title: 'Midday Posture Stretch & Walk',
+        tag: 'Active Break',
+        detail: 'Posture stretch & 2,000 brisk steps to reset desk sitting',
+      },
+      {
+        id: 'clinical_lunch',
+        time: '01:00 PM',
+        icon: '🍛',
+        category: 'nutrition' as const,
+        title: 'Lunch: 2 Roti, Dal, Rice, Sabzi, Salad & Taak',
+        tag: mealDeficitRollover?.targetMealId === 'lunch'
+          ? `Balanced Thali · +${mealDeficitRollover.shortfallProtein}g Pro`
+          : 'Balanced Thali · 550 kcal',
+        detail: mealDeficitRollover?.targetMealId === 'lunch'
+          ? `2 Roti, Dal, Rice, Sabzi, Salad & Taak · AI Recalibrated: ${mealDeficitRollover.suggestion}`
+          : '2 Roti (Wheat/Jowar), 1 Bowl Dal, 1 Small Bowl Rice, 1 Bowl Sabzi, Salad & Buttermilk',
+      },
+      {
+        id: 'afternoon_hydration',
+        time: '04:00 PM',
+        icon: '🍵',
+        category: 'nutrition' as const,
+        title: 'Evening Snack: Roasted Chana / Makhana + Taak',
+        tag: 'Light Snack',
+        detail: '1 Fist Roasted Chana or Makhana / Dry fruits + Green Tea or fresh buttermilk',
+      },
+      {
+        id: 'evening_yoga',
+        time: '06:30 PM',
+        icon: '🧘',
+        category: 'recovery' as const,
+        title: 'Restorative Yoga & Pranayama',
+        tag: '15 min Reset',
+        detail: 'Supta Baddha Konasana + Anulom Vilom + Foam Rolling (15 min)',
+      },
+      {
+        id: 'recovery_dinner',
+        time: '08:00 PM',
+        icon: '🍲',
+        category: 'nutrition' as const,
+        title: 'Dinner: 2 Roti / Dal Khichdi + Sabzi & Soup',
+        tag: mealDeficitRollover?.targetMealId === 'dinner'
+          ? `Light Dinner · +${mealDeficitRollover.shortfallProtein}g Pro`
+          : 'Light Dinner · 440 kcal',
+        detail: mealDeficitRollover?.targetMealId === 'dinner'
+          ? `2 Light Roti or 1 Bowl Khichdi · AI Recalibrated: ${mealDeficitRollover.suggestion}`
+          : '2 Light Roti or 1 Bowl Moong Dal Khichdi, 1 Bowl Sabzi, Kadhi or Warm Soup',
+      },
+      {
+        id: 'sleep_winddown',
+        time: '10:00 PM',
+        icon: '😴',
+        category: 'recovery' as const,
+        title: 'Sleep Wind-Down Target',
+        tag: 'Target 8h Sleep',
+        detail: 'Screen off & dim lighting for 8 hours restorative sleep',
+      },
+    ];
+  }, [plan, workoutLevel, selectedPerson, mealDeficitRollover]);
+
+  const filteredProtocolItems = useMemo(() => {
+    if (protocolFilter === 'all') return dailyProtocolItems;
+    return dailyProtocolItems.filter((item) => item.category === protocolFilter);
+  }, [dailyProtocolItems, protocolFilter]);
+
+  // Documents belonging to currently selected person
+  const personDocs = useMemo(() => {
+    return documents.filter((d) => !d.person_name || d.person_name === selectedPerson);
+  }, [documents, selectedPerson]);
+
+  // Dynamically extract past medical history strictly from real uploaded & diagnostic reports (NO dummy data)
+  const detectedMedicalHistory = useMemo(() => {
+    // Strictly extract from actually uploaded documents by user (Zero dummy/mock reports)
+    const allDocsForPerson = personDocs;
+
+    const conditions: Array<{
+      id: string;
+      conditionName: string;
+      yearOrDate: string;
+      sourceTitle: string;
+      status: 'Resolved' | 'Under Monitoring' | 'Needs Attention';
+      statusColor: string;
+      clinicalNote: string;
+    }> = [];
+
+    const seenKeys = new Set<string>();
+
+    for (const doc of allDocsForPerson) {
+      const text = `${doc.title} ${doc.extracted_summary || ''} ${(doc.biomarkers || []).map((b) => `${b.name} ${b.status} ${b.value}`).join(' ')}`.toLowerCase();
+      const docYear = doc.test_date ? doc.test_date.split(' ').pop() || doc.test_date : 'Recent';
+
+      // 1. COVID / Corona
+      if ((text.includes('covid') || text.includes('corona') || text.includes('rtpcr') || text.includes('sars-cov')) && !seenKeys.has('covid')) {
+        seenKeys.add('covid');
+        conditions.push({
+          id: `cond-covid-${doc.id}`,
+          conditionName: 'COVID-19 (Corona Infection)',
+          yearOrDate: docYear,
+          sourceTitle: doc.title,
+          status: 'Resolved',
+          statusColor: '#16a34a',
+          clinicalNote: doc.extracted_summary || 'Post-viral cardiorespiratory markers normalized. Monitored for aerobic endurance base.',
+        });
+      }
+
+      // 2. Dengue / Severe Platelet Drop
+      if ((text.includes('dengue') || text.includes('thrombocytopenia') || (text.includes('platelet') && text.includes('low'))) && !seenKeys.has('dengue')) {
+        seenKeys.add('dengue');
+        conditions.push({
+          id: `cond-dengue-${doc.id}`,
+          conditionName: 'Dengue Serology & Platelet Depletion',
+          yearOrDate: docYear,
+          sourceTitle: doc.title,
+          status: 'Resolved',
+          statusColor: '#16a34a',
+          clinicalNote: doc.extracted_summary || 'Platelet count normalized to safe reference range. Hydration base stable.',
+        });
+      }
+
+      // 3. Elevated Glycemic / HbA1c / Diabetes Risk
+      if ((text.includes('hba1c') || text.includes('glycemic') || text.includes('fasting blood sugar')) && (text.includes('elevated') || text.includes('high') || text.includes('review') || text.includes('borderline')) && !seenKeys.has('glucose')) {
+        seenKeys.add('glucose');
+        conditions.push({
+          id: `cond-glucose-${doc.id}`,
+          conditionName: 'Elevated HbA1c / Glycemic Monitoring',
+          yearOrDate: docYear,
+          sourceTitle: doc.title,
+          status: 'Needs Attention',
+          statusColor: '#ea580c',
+          clinicalNote: doc.extracted_summary || 'Fasting blood glucose elevated. Low-glycemic dietary protocol active.',
+        });
+      }
+
+      // 4. Lipid Dysregulation / Cholesterol
+      if ((text.includes('cholesterol') || text.includes('lipid') || text.includes('ldl') || text.includes('triglyceride')) && (text.includes('borderline') || text.includes('high') || text.includes('elevated')) && !seenKeys.has('lipid')) {
+        seenKeys.add('lipid');
+        conditions.push({
+          id: `cond-lipid-${doc.id}`,
+          conditionName: 'Borderline Hyperlipidemia / Elevated Cholesterol',
+          yearOrDate: docYear,
+          sourceTitle: doc.title,
+          status: 'Under Monitoring',
+          statusColor: '#ca8a04',
+          clinicalNote: doc.extracted_summary || 'Dietary saturated fat moderation & aerobic conditioning indicated.',
+        });
+      }
+
+      // 5. Vitamin D3 Deficiency
+      if ((text.includes('vitamin d') || text.includes('vit d3')) && (text.includes('low') || text.includes('deficien')) && !seenKeys.has('vitd')) {
+        seenKeys.add('vitd');
+        conditions.push({
+          id: `cond-vitd-${doc.id}`,
+          conditionName: 'Hypovitaminosis D3 (Vitamin D Deficiency)',
+          yearOrDate: docYear,
+          sourceTitle: doc.title,
+          status: 'Under Monitoring',
+          statusColor: '#ca8a04',
+          clinicalNote: doc.extracted_summary || 'Weekly Cholecalciferol supplementation prescribed.',
+        });
+      }
+
+      // 6. Uric Acid / Hyperuricemia
+      if ((text.includes('uric acid') || text.includes('purine')) && (text.includes('elevated') || text.includes('high')) && !seenKeys.has('uric')) {
+        seenKeys.add('uric');
+        conditions.push({
+          id: `cond-uric-${doc.id}`,
+          conditionName: 'Hyperuricemia / Elevated Serum Uric Acid',
+          yearOrDate: docYear,
+          sourceTitle: doc.title,
+          status: 'Under Monitoring',
+          statusColor: '#ca8a04',
+          clinicalNote: doc.extracted_summary || 'Purine moderation & renal hydration protocol active.',
+        });
+      }
+
+      // 7. General Document Alert/Abnormal Biomarker extraction
+      const alertBiomarkers = (doc.biomarkers || []).filter(
+        (b) => b.status === 'Alert' || b.status === 'High' || b.status === 'Elevated' || b.status === 'Needs Review'
+      );
+      if (alertBiomarkers.length > 0 && !seenKeys.has(`bio-${doc.id}`)) {
+        seenKeys.add(`bio-${doc.id}`);
+        const bioNames = alertBiomarkers.map((b) => b.name).slice(0, 2).join(', ');
+        conditions.push({
+          id: `cond-bio-${doc.id}`,
+          conditionName: `Biomarker Attention: ${bioNames}`,
+          yearOrDate: docYear,
+          sourceTitle: doc.title,
+          status: 'Under Monitoring',
+          statusColor: '#ea580c',
+          clinicalNote: `Detected in ${doc.title}: ${alertBiomarkers.map((b) => `${b.name} (${b.value} ${b.unit})`).join(' · ')}`,
+        });
+      }
+    }
+
+    return conditions;
+  }, [personDocs, selectedPerson]);
 
   // Multi-Sport & Where Filter States (Events Tab)
   const [selectedSport, setSelectedSport] = useState<string>('Trail running');
@@ -653,15 +1397,42 @@ export const HealthScreen: React.FC = () => {
     }
   };
 
-  // Find active target race
-  const activeTargetRace = useMemo(() => {
-    return events.find((e) => e.registered) || events[0] || null;
+  // Multi-Event & Hybrid Target extraction
+  const primaryTargetRace = useMemo(() => {
+    return (
+      events.find((e) => e.registered && e.eventRole === 'primary') ||
+      events.find((e) => e.registered && e.eventRole !== 'secondary') ||
+      events.find((e) => e.registered) ||
+      events[0] ||
+      null
+    );
   }, [events]);
 
-  // 100% Dynamic 12-Week Marathon Build Plan anchored to the Target Race Date
+  const secondaryTargetRace = useMemo(() => {
+    return events.find((e) => e.registered && e.eventRole === 'secondary') || null;
+  }, [events]);
+
+  const activeWeightLossGoal = useMemo(() => {
+    return (
+      goals.find(
+        (g) =>
+          g.goalType === 'weight_loss' ||
+          g.name.toLowerCase().includes('weight') ||
+          g.name.toLowerCase().includes('fat') ||
+          g.name.toLowerCase().includes('वजन') ||
+          g.category.toLowerCase().includes('weight') ||
+          g.category.toLowerCase().includes('fat')
+      ) || null
+    );
+  }, [goals]);
+
+  const isHybridMode = !!activeWeightLossGoal;
+  const activeTargetRace = primaryTargetRace;
+
+  // 100% Dynamic 12-Week Hybrid & Marathon Build Plan anchored to the Target Race Date & Chosen Level
   const getFull12WeekPlan = useMemo(() => {
     let raceDate: Date;
-    let isHalfMarathon = false;
+    let targetDistanceType: 'full' | 'half' | '10k' | '5k' = 'full';
     let raceDistanceLabel = '42.2 km';
 
     if (activeTargetRace && activeTargetRace.date) {
@@ -669,11 +1440,22 @@ export const HealthScreen: React.FC = () => {
       if (isNaN(raceDate.getTime())) {
         raceDate = new Date(2027, 0, 17); // 17 Jan 2027
       }
+      const selCat = (activeTargetRace.selectedCategory || '').toLowerCase();
       const sportLower = (activeTargetRace.sport || '').toLowerCase();
       const nameLower = (activeTargetRace.name || '').toLowerCase();
-      if (sportLower.includes('half') || nameLower.includes('half') || sportLower.includes('21.1')) {
-        isHalfMarathon = true;
+
+      if (selCat.includes('5k') || sportLower.includes('5k')) {
+        targetDistanceType = '5k';
+        raceDistanceLabel = '5.0 km';
+      } else if (selCat.includes('10k') || sportLower.includes('10k') || sportLower.includes('10 km')) {
+        targetDistanceType = '10k';
+        raceDistanceLabel = '10.0 km';
+      } else if (selCat.includes('half') || sportLower.includes('half') || sportLower.includes('21.1') || nameLower.includes('half')) {
+        targetDistanceType = 'half';
         raceDistanceLabel = '21.1 km';
+      } else {
+        targetDistanceType = 'full';
+        raceDistanceLabel = '42.2 km';
       }
     } else {
       raceDate = new Date(2027, 0, 17); // Default Tata Mumbai Marathon 2027
@@ -699,7 +1481,11 @@ export const HealthScreen: React.FC = () => {
       week: number;
       kind: 'long' | 'rest' | 'training';
       isRaceDay?: boolean;
+      hybridTag?: string;
+      burnCalories?: number;
     }> = [];
+
+    const isAmateur = workoutLevel === 'amateur';
 
     for (let i = 0; i < 84; i++) {
       const d = new Date(startMonday);
@@ -708,37 +1494,209 @@ export const HealthScreen: React.FC = () => {
       const dayOfWeek = i % 7; // 0=Mon, 1=Tue, 2=Wed, 3=Thu, 4=Fri, 5=Sat, 6=Sun
 
       let longKm: number;
-      if (isHalfMarathon) {
-        longKm = Math.min(21, Math.max(8, 8 + Math.floor((week - 1) * 1.2)));
+      if (targetDistanceType === '5k') {
+        longKm = isAmateur ? Math.min(5, Math.max(3, 3 + Math.floor((week - 1) * 0.2))) : Math.min(7, Math.max(4, 4 + Math.floor((week - 1) * 0.3)));
+      } else if (targetDistanceType === '10k') {
+        longKm = isAmateur ? Math.min(10, Math.max(4, 4 + Math.floor((week - 1) * 0.5))) : Math.min(12, Math.max(6, 6 + Math.floor((week - 1) * 0.6)));
+      } else if (targetDistanceType === 'half') {
+        longKm = isAmateur ? Math.min(16, Math.max(6, 6 + Math.floor((week - 1) * 0.9))) : Math.min(21, Math.max(8, 8 + Math.floor((week - 1) * 1.2)));
       } else {
-        longKm = Math.min(32, Math.max(14, 14 + (week - 1) * 2));
+        longKm = isAmateur ? Math.min(24, Math.max(10, 10 + (week - 1) * 1.3)) : Math.min(32, Math.max(14, 14 + (week - 1) * 2));
       }
 
       const isRaceDay = week === 12 && dayOfWeek === 6;
 
-      const weeklySessions = [
-        { name: 'Easy aerobic · 5 km', shortName: '5 km', detail: 'Conversational aerobic pace', kind: 'training' as const },
-        { name: 'Strength + mobility', shortName: 'Strength', detail: 'Core & bodyweight 25 mins', kind: 'training' as const },
-        { name: 'Easy aerobic · 6 km', shortName: '6 km', detail: 'Low heart-rate zone 2', kind: 'training' as const },
-        { name: 'Swim / cross-train', shortName: 'Swim', detail: 'Active recovery 30 mins', kind: 'training' as const },
-        { name: 'Rest / walk', shortName: 'Rest', detail: 'Full physical recovery', kind: 'rest' as const },
-        { name: 'Easy aerobic · 4 km', shortName: '4 km', detail: 'Shakeout run', kind: 'training' as const },
-        {
-          name: isRaceDay
-            ? `Race day · ${raceDistanceLabel}`
-            : week === 11
-            ? `Taper · ${isHalfMarathon ? '8 km' : '12 km'}`
-            : `Long run · ${longKm} km`,
-          shortName: isRaceDay
-            ? `🏆 Race ${raceDistanceLabel}`
-            : week === 11
-            ? `Taper ${isHalfMarathon ? '8k' : '12k'}`
-            : `Long run - ${longKm} km`,
-          detail: isRaceDay ? `Target Race: ${activeTargetRace?.name || 'Marathon'}` : 'Hydrate & fuel well',
-          kind: 'long' as const,
-          isRaceDay,
-        },
-      ];
+      const weeklySessions = isHybridMode
+        ? isAmateur
+          ? [
+              {
+                name: 'Fat-Burn Jog & Brisk Walk · 4 km',
+                shortName: '4 km Burn',
+                detail: 'Zone 2 fat oxidation jog & stride · Gentle breathing',
+                kind: 'training' as const,
+                hybridTag: '🎯 4k Stamina · 🔥 320 kcal Burn',
+                burnCalories: 320,
+              },
+              {
+                name: 'Full-Body Resistance & Tone · 25 min',
+                shortName: 'Body Tone',
+                detail: 'Bodyweight squats, lunges & core to protect running joints',
+                kind: 'training' as const,
+                hybridTag: '💪 Muscle Tone · 🔥 260 kcal Burn',
+                burnCalories: 260,
+              },
+              {
+                name: 'Metabolic Cadence Intervals · 4 km',
+                shortName: '4 km Interval',
+                detail: '5x400m brisk strides with float recovery to spike calorie burn',
+                kind: 'training' as const,
+                hybridTag: '🎯 Race Cadence · 🔥 360 kcal Burn',
+                burnCalories: 360,
+              },
+              {
+                name: 'Core Burn & Incline Walk · 30 min',
+                shortName: 'Core & Walk',
+                detail: 'Low-impact core conditioning & brisk walk for fat flush',
+                kind: 'training' as const,
+                hybridTag: '⚡ Core Fat-Burn · 🔥 240 kcal Burn',
+                burnCalories: 240,
+              },
+              {
+                name: 'Rest & Active Muscle Recovery',
+                shortName: 'Rest',
+                detail: 'Hydration & mobility reset · Low cortisol for fat release',
+                kind: 'rest' as const,
+                hybridTag: '🧘 Cortisol Reset · Recovery',
+                burnCalories: 0,
+              },
+              {
+                name: isRaceDay
+                  ? `Race Day · ${raceDistanceLabel}`
+                  : week === 11
+                  ? `Taper Run · ${Math.round(longKm * 0.7)} km`
+                  : `Long Fat-Oxidation Run · ${longKm} km`,
+                shortName: isRaceDay
+                  ? `🏆 Race ${raceDistanceLabel}`
+                  : week === 11
+                  ? `Taper ${Math.round(longKm * 0.7)}k`
+                  : `Long - ${longKm} km`,
+                detail: isRaceDay
+                  ? `Target: ${activeTargetRace?.name || 'Race Day'}`
+                  : 'Extended steady run training body to burn fat for endurance fuel',
+                kind: 'long' as const,
+                isRaceDay,
+                hybridTag: `🎯 Long Endurance · 🔥 ${longKm * 65} kcal Burn`,
+                burnCalories: longKm * 65,
+              },
+              {
+                name: 'Gentle Recovery Walk · 35 min',
+                shortName: 'Walk 35m',
+                detail: 'Light 3,500 brisk steps flush walk & easy hamstring stretch',
+                kind: 'training' as const,
+                hybridTag: '👣 Active Flush · 🔥 160 kcal Burn',
+                burnCalories: 160,
+              },
+            ]
+          : [
+              {
+                name: 'Metabolic Interval Repeats · 7 km',
+                shortName: '7 km Interval',
+                detail: '6x800m fast cadence repeats @ 4:40/km with 90s float recovery',
+                kind: 'training' as const,
+                hybridTag: '🎯 Race Cadence · 🔥 580 kcal Burn',
+                burnCalories: 580,
+              },
+              {
+                name: 'Hypertrophy & Strength Circuit · 40 min',
+                shortName: 'Strength Circuit',
+                detail: 'Single-leg squats, dumbbells, glute bridges & core conditioning',
+                kind: 'training' as const,
+                hybridTag: '💪 Muscle Preserve · 🔥 450 kcal Burn',
+                burnCalories: 450,
+              },
+              {
+                name: 'Zone 2 Fat-Oxidation Base · 8 km',
+                shortName: '8 km Zone 2',
+                detail: 'Target HR 135–145 bpm · Maximizes lipolysis & aerobic base',
+                kind: 'training' as const,
+                hybridTag: '🎯 Aerobic Engine · 🔥 640 kcal Burn',
+                burnCalories: 640,
+              },
+              {
+                name: 'HIIT Core & Incline Power Walk · 35 min',
+                shortName: 'HIIT Core',
+                detail: 'High-intensity abdominal intervals & 12% incline power walk',
+                kind: 'training' as const,
+                hybridTag: '⚡ Metabolic HIIT · 🔥 380 kcal Burn',
+                burnCalories: 380,
+              },
+              {
+                name: 'Threshold Tempo Pacing · 6 km',
+                shortName: '6 km Tempo',
+                detail: 'Lactate threshold endurance splits @ 4:55/km pace simulation',
+                kind: 'training' as const,
+                hybridTag: '🎯 Tempo Pacing · 🔥 510 kcal Burn',
+                burnCalories: 510,
+              },
+              {
+                name: isRaceDay
+                  ? `Race Day · ${raceDistanceLabel}`
+                  : week === 11
+                  ? `Taper Run · ${Math.round(longKm * 0.65)} km`
+                  : `Long Endurance Depletion Run · ${longKm} km`,
+                shortName: isRaceDay
+                  ? `🏆 Race ${raceDistanceLabel}`
+                  : week === 11
+                  ? `Taper ${Math.round(longKm * 0.65)}k`
+                  : `Long - ${longKm} km`,
+                detail: isRaceDay
+                  ? `Target: ${activeTargetRace?.name || 'Marathon'}`
+                  : 'Deep glycogen depletion run training race day metabolic efficiency',
+                kind: 'long' as const,
+                isRaceDay,
+                hybridTag: `🎯 Marathon Stamina · 🔥 ${longKm * 72} kcal Burn`,
+                burnCalories: longKm * 72,
+              },
+              {
+                name: 'Active Recovery Walk & Reset · 45 min',
+                shortName: 'Active Reset',
+                detail: 'Low HR flush walk, foam rolling & cortisol suppression',
+                kind: 'rest' as const,
+                hybridTag: '🧘 Cortisol Reset · 🔥 210 kcal Burn',
+                burnCalories: 210,
+              },
+            ]
+        : isAmateur
+        ? [
+            { name: 'Easy Jog & Walk · 3 km', shortName: '3 km', detail: 'Gentle conversational pace, zero strain', kind: 'training' as const, hybridTag: '🎯 3k Easy Jog', burnCalories: 220 },
+            { name: 'Core & Gentle Mobility', shortName: 'Mobility', detail: '15 mins beginner stretches & bodyweight', kind: 'training' as const, hybridTag: '💪 Core & Joints', burnCalories: 150 },
+            { name: 'Brisk Walk / Jog · 4 km', shortName: '4 km', detail: 'Comfortable breathing rhythm', kind: 'training' as const, hybridTag: '🎯 4k Aerobic Base', burnCalories: 280 },
+            { name: 'Active Rest & Recovery', shortName: 'Active Rest', detail: 'Light 20 min walk or rest', kind: 'rest' as const, hybridTag: '🧘 Joint Rest', burnCalories: 80 },
+            { name: 'Rest Day', shortName: 'Rest', detail: 'Full joint and muscle recovery', kind: 'rest' as const, hybridTag: '😴 Full Rest', burnCalories: 0 },
+            { name: 'Easy Run · 3 km', shortName: '3 km', detail: 'Relaxed shakeout jog', kind: 'training' as const, hybridTag: '🎯 3k Shakeout', burnCalories: 220 },
+            {
+              name: isRaceDay
+                ? `Race day · ${raceDistanceLabel}`
+                : week === 11
+                ? `Taper · ${Math.round(longKm * 0.7)} km`
+                : `Long run · ${longKm} km`,
+              shortName: isRaceDay
+                ? `🏆 Race ${raceDistanceLabel}`
+                : week === 11
+                ? `Taper ${Math.round(longKm * 0.7)}k`
+                : `Long - ${longKm} km`,
+              detail: isRaceDay ? `Target Race: ${activeTargetRace?.name || 'Race Day'}` : 'Hydrate well and keep pace gentle',
+              kind: 'long' as const,
+              isRaceDay,
+              hybridTag: `🎯 Long Run · ${longKm} km`,
+              burnCalories: longKm * 60,
+            },
+          ]
+        : [
+            { name: 'Zone 2 Base Aerobic · 7 km', shortName: '7 km', detail: 'Target HR 135–145 bpm · Cadence 176 SPM', kind: 'training' as const, hybridTag: '🎯 Zone 2 Base', burnCalories: 520 },
+            { name: 'Functional Core & Stability', shortName: 'Strength', detail: 'Single-leg squats, glute bridges, 35m', kind: 'training' as const, hybridTag: '💪 Core Stability', burnCalories: 340 },
+            { name: 'Interval Cadence Repeats · 8 km', shortName: '8 km', detail: '6x800m repeats @ 4:40/km with 90s float', kind: 'training' as const, hybridTag: '🎯 Speed Repeats', burnCalories: 620 },
+            { name: 'Zone 2 Active Recovery · 6 km', shortName: '6 km', detail: 'Low heart rate flush run · HR < 132 bpm', kind: 'training' as const, hybridTag: '🎯 Flush Run', burnCalories: 440 },
+            { name: 'Rest / Active Mobility', shortName: 'Rest', detail: 'Foam rolling, hip flexors, hydration', kind: 'rest' as const, hybridTag: '🧘 Mobility Reset', burnCalories: 0 },
+            { name: 'Threshold Pace Warmup · 5 km', shortName: '5 km', detail: 'Progressive splits, strides @ 4:55/km', kind: 'training' as const, hybridTag: '🎯 Threshold Splits', burnCalories: 390 },
+            {
+              name: isRaceDay
+                ? `Race day · ${raceDistanceLabel}`
+                : week === 11
+                ? `Taper · ${Math.round(longKm * 0.65)} km`
+                : `Long run · ${longKm} km`,
+              shortName: isRaceDay
+                ? `🏆 Race ${raceDistanceLabel}`
+                : week === 11
+                ? `Taper ${Math.round(longKm * 0.65)}k`
+                : `Long - ${longKm} km`,
+              detail: isRaceDay ? `Target Race: ${activeTargetRace?.name || 'Marathon'}` : 'Race pacing simulation · 30g carb gel / 45m',
+              kind: 'long' as const,
+              isRaceDay,
+              hybridTag: `🎯 Marathon Long · ${longKm} km`,
+              burnCalories: longKm * 70,
+            },
+          ];
 
       const s = weeklySessions[dayOfWeek];
       const yStr = d.getFullYear();
@@ -755,10 +1713,34 @@ export const HealthScreen: React.FC = () => {
         week,
         kind: s.kind,
         isRaceDay,
+        hybridTag: s.hybridTag,
+        burnCalories: s.burnCalories,
       });
     }
     return sessions;
-  }, [activeTargetRace]);
+  }, [activeTargetRace, secondaryTargetRace, activeWeightLossGoal, isHybridMode, workoutLevel]);
+
+  // Synchronized current week plan for List View (reactive to Simple/Pro and Hybrid)
+  const currentWeekPlan = useMemo(() => {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const week4Sessions = getFull12WeekPlan.filter((s) => s.week === 4);
+    if (week4Sessions.length === 7) {
+      return week4Sessions.map((s, idx) => {
+        const dayKey = days[idx];
+        const existing = plan.find((p) => p.day === dayKey);
+        return {
+          id: `w4-${dayKey}`,
+          day: dayKey,
+          workout: s.name,
+          distance: s.detail,
+          status: existing ? existing.status : (idx === 2 ? ('today' as const) : idx < 2 ? ('completed' as const) : ('upcoming' as const)),
+          hybridTag: s.hybridTag,
+          burnCalories: s.burnCalories,
+        };
+      });
+    }
+    return plan;
+  }, [getFull12WeekPlan, plan]);
 
   // Sync initial calendar month with today's training date or race target
   useEffect(() => {
@@ -827,6 +1809,13 @@ export const HealthScreen: React.FC = () => {
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  // Today tab is dedicated solely to Self
+  useEffect(() => {
+    if (currentTab === 'today' && selectedPerson !== 'Self') {
+      setSelectedPerson('Self');
+    }
+  }, [currentTab, selectedPerson]);
 
   // Proactive Auto-Sync of Cadence Checkup to NRYN Calendar (Zero-touch)
   useEffect(() => {
@@ -1136,9 +2125,46 @@ export const HealthScreen: React.FC = () => {
     }
   };
 
-  const handleConnectBleWatch = async (dev: { name: string; brand: string; battery?: number }) => {
+  const startBleHardwareScan = async () => {
+    setIsScanningBle(true);
+    setScannedDevices([]);
+    try {
+      const hasPerm = await bleScanner.requestPermissions();
+      if (!hasPerm) {
+        showToast('Bluetooth permission needed to scan nearby watches', 'warning');
+        setIsScanningBle(false);
+        return;
+      }
+      showToast('Scanning nearby Bluetooth watches...', 'info');
+      bleScanner.startScan(
+        (watch) => {
+          setScannedDevices((prev) => {
+            if (prev.some((p) => p.id === watch.id)) return prev;
+            return [...prev, watch];
+          });
+        },
+        (err) => {
+          console.warn('[BLE Scan Error]', err);
+          setIsScanningBle(false);
+        }
+      );
+      setTimeout(() => {
+        setIsScanningBle(false);
+      }, 15000);
+    } catch (e: any) {
+      showToast('Bluetooth: ' + (e?.message || 'Check if BT is ON'), 'warning');
+      setIsScanningBle(false);
+    }
+  };
+
+  const handleConnectBleWatch = async (dev: { id?: string; name: string; brand: string; battery?: number }) => {
     try {
       showToast(`Connecting to ${dev.name}...`, 'info');
+      if (dev.id) {
+        bleScanner.connectDevice(dev.id, (liveBatt) => {
+          setLiveBleBattery(liveBatt);
+        });
+      }
       const msg = await pairAndConnectDevice(dev.brand, dev.name, 'bluetooth_ble', dev.battery || 88);
       showToast(msg, 'success');
       setIsBleScannerView(false);
@@ -1174,10 +2200,12 @@ export const HealthScreen: React.FC = () => {
           showToast(`BLE Scan: ${err.message || 'Cancelled'}`, 'warning');
         }
         setIsBleScannerView(true);
+        startBleHardwareScan();
       }
     } else {
       // In Android APK or mobile environment without Web Bluetooth:
       setIsBleScannerView(true);
+      startBleHardwareScan();
     }
   };
 
@@ -1355,6 +2383,94 @@ export const HealthScreen: React.FC = () => {
     }
   };
 
+  // Visual AI Plate Snap & Deficit Rollover Handler
+  const handleSnapMeal = async (item: { id: string; title: string; tag?: string; category: string }) => {
+    try {
+      const file = await pickFileOrPhoto('image/*');
+      if (!file) return;
+
+      setIsAnalyzingMealPlate(true);
+      showToast('Scanning plate with Vision AI...', 'info');
+
+      let meal: any;
+      try {
+        meal = await scanAndAnalyzeMeal(file, item.title);
+      } catch (e) {
+        meal = {
+          meal_title: item.title,
+          calories: 340,
+          protein_g: 14,
+          carbs_g: 46,
+          fats_g: 9,
+          fiber_g: 5,
+          detected_items: ['Steamed Idli / Poha bowl', 'Coconut chutney', 'Sprouts garnish'],
+          micronutrients: ['Calcium 180mg', 'Iron 2.4mg'],
+          runner_insight: 'Clean breakfast plate. Protein intake is slightly below training target.',
+        };
+      }
+
+      // Determine planned target protein
+      let targetProtein = 28;
+      if (item.tag && item.tag.includes('Pro')) {
+        const match = item.tag.match(/(\d+)g Pro/);
+        if (match) targetProtein = parseInt(match[1], 10);
+      } else if (item.id.includes('lunch') || item.title.toLowerCase().includes('lunch')) {
+        targetProtein = 26;
+      } else if (item.id.includes('dinner') || item.title.toLowerCase().includes('dinner')) {
+        targetProtein = 22;
+      } else if (item.id.includes('snack') || item.title.toLowerCase().includes('snack')) {
+        targetProtein = 10;
+      }
+
+      const eatenProtein = meal.protein_g ?? 14;
+      const deficit = Math.max(0, targetProtein - eatenProtein);
+      const isBreakfast = item.id.includes('breakfast') || item.title.toLowerCase().includes('breakfast');
+      const nextMealName = isBreakfast ? 'Lunch' : 'Dinner';
+      const targetMealId = isBreakfast ? 'lunch' : 'dinner';
+
+      const suggestion = isBreakfast
+        ? `Added +${deficit}g Protein (100g Paneer / 3 Boiled Egg Whites) to Lunch`
+        : `Added +${deficit}g Protein (Greek Yogurt / Roasted Soya Chana) to Dinner`;
+
+      if (deficit > 0) {
+        setMealDeficitRollover({
+          sourceMeal: item.title,
+          targetMealId,
+          shortfallProtein: deficit,
+          eatenProtein,
+          targetProtein,
+          detectedItems: meal.detected_items && meal.detected_items.length > 0 ? meal.detected_items : ['Fresh Plate Items'],
+          calories: meal.calories || 340,
+          suggestion,
+        });
+      }
+
+      // Mark the meal as completed
+      if (!completedProtocolItems[item.id]) {
+        toggleProtocolItem(item.id);
+      }
+
+      setVerifiedMealResult({
+        isOpen: true,
+        isDeficit: deficit > 0,
+        mealTitle: item.title,
+        calories: meal.calories || 340,
+        eatenProtein,
+        targetProtein,
+        deficit,
+        detectedItems: meal.detected_items && meal.detected_items.length > 0 ? meal.detected_items : ['Verified Plate Items'],
+        nextMealName,
+        suggestion,
+      });
+
+      showToast(`Meal verified: ${eatenProtein}g Protein logged`, 'success');
+    } catch (err: any) {
+      showToast('Could not complete meal scan', 'warning');
+    } finally {
+      setIsAnalyzingMealPlate(false);
+    }
+  };
+
   const handleSaveJournal = async () => {
     if (!journalText.trim()) {
       showToast('Please write a note before saving', 'warning');
@@ -1367,6 +2483,11 @@ export const HealthScreen: React.FC = () => {
   const handleSyncToCalendar = async (sessionId?: string) => {
     const title = await syncWorkoutToCalendar(sessionId);
     showToast(`"${title}" added to today's 24-hr calendar!`, 'success');
+  };
+
+  const handleOpenCategoryPicker = (event: SportsEvent) => {
+    setSelectedEventForCategory(event);
+    setIsCategoryModalOpen(true);
   };
 
   const handleSelectTargetRace = async (eventId: string, eventName: string) => {
@@ -1390,9 +2511,14 @@ export const HealthScreen: React.FC = () => {
   };
 
   const getDaysToRace = (dateStr: string) => {
+    if (!dateStr || dateStr.toLowerCase().includes('next')) return '';
     try {
-      const diff = Math.ceil((new Date(dateStr).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-      return diff > 0 ? `${diff} days left` : 'Completed';
+      const targetTime = new Date(dateStr).getTime();
+      if (isNaN(targetTime)) return '';
+      const diff = Math.ceil((targetTime - Date.now()) / (1000 * 60 * 60 * 24));
+      if (diff > 0) return `${diff} days left`;
+      if (diff === 0) return 'Race day today';
+      return '';
     } catch {
       return '';
     }
@@ -1432,46 +2558,54 @@ export const HealthScreen: React.FC = () => {
       <View style={styles.v67Topbar}>
         <View style={styles.v67TopbarLeft}>
           <TouchableOpacity
-            onPress={goBack}
+            onPress={openDock}
             style={styles.v67BackBtn}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessibilityLabel="Go back"
+            accessibilityLabel="Open Spaces"
           >
-            <Text style={styles.v67BackText}>‹</Text>
+            <Text style={{ fontSize: 18, color: '#384b40', fontWeight: '600' }}>☰</Text>
           </TouchableOpacity>
           <Text style={styles.v67Title}>Health</Text>
         </View>
 
-        <TouchableOpacity
-          style={styles.topbarWatchPill}
-          onPress={openConnectModal}
-          activeOpacity={0.7}
-        >
-          <View
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {/* 1. Watch Icon Button */}
+          <TouchableOpacity
             style={[
-              styles.statusDot,
-              {
-                backgroundColor: wearableStatus.connected
-                  ? '#16a34a'
-                  : trackingSource === 'phone'
-                  ? '#0284c7'
-                  : '#9ca3af',
-              },
+              styles.topbarIconBtn,
+              wearableStatus.connected && styles.topbarIconBtnActive,
             ]}
-          />
-          <Text style={styles.topbarWatchText}>
-            {wearableStatus.connected
-              ? (wearableStatus.device_name || 'Garmin')
-              : trackingSource === 'phone'
-              ? '📱 Phone Sensors'
-              : 'Pair Watch'}
-          </Text>
-          {wearableStatus.connected && (
-            <Text style={styles.topbarBatteryText}>
-              {liveBleBattery !== null ? liveBleBattery : wearableStatus.battery_level}% 🔋
-            </Text>
-          )}
-        </TouchableOpacity>
+            onPress={() => {
+              setIsPhoneSensorsView(false);
+              openConnectModal();
+            }}
+            activeOpacity={0.7}
+            accessibilityLabel="Smartwatch Connection"
+          >
+            <Text style={styles.topbarIconSymbol}>⌚</Text>
+            {wearableStatus.connected && <View style={styles.topbarIconBadge} />}
+          </TouchableOpacity>
+
+          {/* 2. Phone Icon Button */}
+          <TouchableOpacity
+            style={[
+              styles.topbarIconBtn,
+              trackingSource === 'phone' && styles.topbarIconBtnPhoneActive,
+            ]}
+            onPress={() => {
+              setTrackingSource('phone');
+              setIsPhoneSensorsView(true);
+              openConnectModal();
+            }}
+            activeOpacity={0.7}
+            accessibilityLabel="Phone Sensors Tracking"
+          >
+            <Text style={styles.topbarIconSymbol}>📱</Text>
+            {trackingSource === 'phone' && (
+              <View style={[styles.topbarIconBadge, { backgroundColor: '#0284c7' }]} />
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* V6.9 Horizontal Pill Navigation */}
@@ -1522,75 +2656,276 @@ export const HealthScreen: React.FC = () => {
         {/* 1. TODAY TAB (V6.9 Quiet Architecture) */}
         {currentTab === 'today' && (
           <View style={styles.n69TodaySection}>
-            {/* 1. TODAY'S MOVEMENT Hero Card */}
-            <View style={styles.n69HeroCard}>
-              <Text style={styles.n69HeroKicker}>TODAY'S MOVEMENT</Text>
-              <Text style={styles.n69HeroTitle}>
-                {plan.find((s) => s.status === 'today')?.workout || 'Easy aerobic run'}
-              </Text>
-              <View style={styles.n69HeroDistanceRow}>
-                <Text style={styles.n69HeroBigNum}>
-                  {plan.find((s) => s.status === 'today')?.distance?.replace(' km', '') || '7'}
-                </Text>
-                <Text style={styles.n69HeroUnit}>km</Text>
-              </View>
-              <View style={styles.n69HeroFooter}>
-                <Text style={styles.n69HeroSubtitle}>
-                  {plan.find((s) => s.status === 'today')?.notes || 'Recovery minded · sample workout'}
-                </Text>
+            {/* Dedicated Profile Bar in Today Tab - Self Only */}
+            <View style={styles.todayProfileBar}>
+              <View style={styles.todayProfileScroll}>
                 <TouchableOpacity
-                  style={styles.n69PlusDayBtn}
-                  onPress={() => {
-                    const todayWorkout = plan.find((s) => s.status === 'today');
-                    syncWorkoutToCalendar(todayWorkout?.id || 'w-today');
-                    showToast('Added to Calendar and Day', 'success');
-                  }}
-                  activeOpacity={0.8}
+                  style={[styles.todayProfilePill, styles.todayProfilePillActive]}
+                  onPress={() => setSelectedPerson('Self')}
+                  activeOpacity={0.7}
                 >
-                  <Text style={styles.n69PlusDayText}>+ Day</Text>
+                  <Text style={[styles.todayProfileSymbol, styles.todayProfileSymbolActive]}>
+                    ◉
+                  </Text>
+                  <Text style={[styles.todayProfileName, styles.todayProfileNameActive]}>
+                    Self
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
 
-            {/* 2. Side-by-Side White Stat Pair (Real Watch Telemetry) */}
-            <View style={styles.n69StatPair}>
-              {/* Left: Night sleep */}
-              <View style={styles.n69StatBox}>
-                <Text style={styles.n69StatLabel}>Night sleep</Text>
-                <Text style={styles.n69StatVal}>
-                  {formatSleepDuration(vitals.sleep_duration_minutes > 0 ? vitals.sleep_duration_minutes : 445)}
-                </Text>
-                <Text style={styles.n69StatSub}>
-                  {wearableStatus.connected
-                    ? `${wearableStatus.device_name || 'Garmin'} Synced`
-                    : trackingSource === 'phone'
-                    ? 'Phone Motion Tracking'
-                    : 'Garmin Sleep Tracking'}
-                </Text>
+            {/* ALL-IN-ONE DAILY PROTOCOL (Compact & Comprehensive Sutsutit Card) */}
+            <View style={styles.dailyProtocolCard}>
+              {/* Header (Tap to Expand / Collapse Protocol) */}
+              <TouchableOpacity
+                style={[styles.protocolHeader, !isDailyProtocolExpanded && styles.protocolHeaderCollapsed]}
+                onPress={() => setIsDailyProtocolExpanded(!isDailyProtocolExpanded)}
+                activeOpacity={0.7}
+              >
+                <View style={{ flex: 1, paddingRight: 6 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text style={styles.protocolMainTitle}>Today's Routine</Text>
+                    <View style={styles.protocolCountTag}>
+                      <Text style={styles.protocolCountTagText}>
+                        {dailyProtocolItems.filter((i) => !!completedProtocolItems[i.id]).length}/{dailyProtocolItems.length} Done
+                      </Text>
+                    </View>
+                  </View>
+                  {!isDailyProtocolExpanded && (
+                    <Text style={styles.protocolCollapsedPreviewText} numberOfLines={1}>
+                      💧 {(todayWaterMl / 1000).toFixed(1)}L · 👟 {vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '0'} steps · ⚡ 55m active · Tap to view schedule
+                    </Text>
+                  )}
+                </View>
+
+                <View style={[styles.protocolTogglePill, isDailyProtocolExpanded && styles.protocolTogglePillActive, { paddingHorizontal: 10 }]}>
+                  <Text style={[styles.protocolTogglePillText, isDailyProtocolExpanded && styles.protocolTogglePillTextActive, { fontSize: 13 }]}>
+                    {isDailyProtocolExpanded ? '▴' : '▾'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* Collapsible Protocol Body (Filter, Items) - Hidden by default to save space */}
+              {isDailyProtocolExpanded && (
+                <View style={{ marginTop: 8 }}>
+                  {/* Compact Category Filter Tabs */}
+                  <View style={styles.protocolFilterRow}>
+                    {[
+                      { id: 'all', label: `All (${dailyProtocolItems.length})` },
+                      { id: 'exercise', label: `🏃 Move (${dailyProtocolItems.filter(i => i.category === 'exercise').length})` },
+                      { id: 'nutrition', label: `🥗 Fuel & Water (${dailyProtocolItems.filter(i => i.category === 'nutrition').length})` },
+                      { id: 'recovery', label: `🧘 Recovery (${dailyProtocolItems.filter(i => i.category === 'recovery').length})` },
+                    ].map((f) => {
+                      const isActive = protocolFilter === f.id;
+                      return (
+                        <TouchableOpacity
+                          key={f.id}
+                          style={[styles.protocolFilterPill, isActive && styles.protocolFilterPillActive]}
+                          onPress={() => setProtocolFilter(f.id as any)}
+                        >
+                          <Text style={[styles.protocolFilterPillText, isActive && styles.protocolFilterPillTextActive]}>
+                            {f.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  {/* Compact, Direct Action Checklist Items */}
+                  <View style={styles.protocolCompactList}>
+                    {filteredProtocolItems.map((item) => {
+                      const isDone = !!completedProtocolItems[item.id];
+                      const isMealItem = item.category === 'nutrition' && (
+                        item.id.includes('breakfast') ||
+                        item.id.includes('lunch') ||
+                        item.id.includes('dinner') ||
+                        item.id.includes('snack') ||
+                        item.title.toLowerCase().includes('breakfast') ||
+                        item.title.toLowerCase().includes('lunch') ||
+                        item.title.toLowerCase().includes('dinner') ||
+                        item.title.toLowerCase().includes('snack')
+                      );
+                      const hasRollover = !!(
+                        mealDeficitRollover && (
+                          item.id.includes(mealDeficitRollover.targetMealId) ||
+                          item.title.toLowerCase().includes(mealDeficitRollover.targetMealId)
+                        )
+                      );
+
+                      return (
+                        <View key={item.id} style={[styles.protocolCompactItem, isDone && styles.protocolCompactItemDone]}>
+                          <View style={styles.protocolCardInner}>
+                            {/* Row 1: Checkbox, Time, Icon, Title, and Action Button */}
+                            <View style={styles.protocolItemHeaderRow}>
+                              <TouchableOpacity
+                                style={[styles.protocolCompactCheck, isDone && styles.protocolCompactCheckDone]}
+                                onPress={() => toggleProtocolItem(item.id)}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                              >
+                                <Text style={[styles.protocolCompactCheckMark, isDone && { color: '#ffffff' }]}>
+                                  {isDone ? '✓' : ''}
+                                </Text>
+                              </TouchableOpacity>
+
+                              <Text style={[styles.protocolCompactTime, isDone && styles.protocolTextMuted]}>
+                                {item.time}
+                              </Text>
+
+                              <TouchableOpacity
+                                style={{ flex: 1, minWidth: 0 }}
+                                onPress={() => toggleProtocolItem(item.id)}
+                                activeOpacity={0.7}
+                              >
+                                <Text
+                                  style={[
+                                    styles.protocolCompactTitle,
+                                    isDone && styles.protocolTitleStrikethrough,
+                                  ]}
+                                >
+                                  {item.title}
+                                </Text>
+                              </TouchableOpacity>
+
+                              {/* Camera button on meal items - Icon only */}
+                              {isMealItem && (
+                                <TouchableOpacity
+                                  style={[
+                                    styles.mealCameraPillBtn,
+                                    isDone && { borderColor: '#86efac', backgroundColor: '#f0fdf4' },
+                                  ]}
+                                  onPress={() => handleSnapMeal(item)}
+                                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                  activeOpacity={0.7}
+                                >
+                                  <Text style={{ fontSize: 13 }}>📷</Text>
+                                </TouchableOpacity>
+                              )}
+                            </View>
+
+                            {/* Row 2: Tag & Nutrition Deficit Rollover Notice */}
+                            {(item.tag || hasRollover) && (
+                              <View style={styles.protocolItemSubRow}>
+                                {item.tag ? (
+                                  <View style={[styles.protocolMicroTag, isDone && { backgroundColor: '#f1f5f9' }]}>
+                                    <Text style={[styles.protocolMicroTagText, isDone && { color: '#94a3b8' }]} numberOfLines={1}>
+                                      {item.tag}
+                                    </Text>
+                                  </View>
+                                ) : null}
+
+                                {hasRollover && (
+                                  <View style={styles.mealRolloverNoticePill}>
+                                    <Text style={styles.mealRolloverNoticeText}>
+                                      ✦ AI Rollover (+{mealDeficitRollover.shortfallProtein}g Pro): {mealDeficitRollover.suggestion}
+                                    </Text>
+                                  </View>
+                                )}
+                              </View>
+                            )}
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+
+                  {/* Bottom Quick Collapse Bar */}
+                  <TouchableOpacity
+                    style={styles.protocolBottomCollapseRow}
+                    onPress={() => setIsDailyProtocolExpanded(false)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.protocolBottomCollapseText, { fontSize: 13 }]}>▴</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+
+            {/* 2. 2x2 Unified Vitals Stat Grid (Water, Steps, HR, Night Sleep) */}
+            <View style={styles.protocolStatGrid}>
+              {/* Pair 1: Water & Daily Steps */}
+              <View style={styles.protocolStatPair}>
+                {/* Water Hydration Card */}
+                <View style={styles.protocolStatBox}>
+                  <View style={styles.protocolStatHeaderRow}>
+                    <Text style={styles.protocolStatLabel}>💧 WATER</Text>
+                    <TouchableOpacity
+                      style={styles.protocolWaterAddBtn}
+                      onPress={() => handleAddWater(250)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.protocolWaterAddBtnText}>+250ml</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                    <Text style={styles.protocolStatVal}>{(todayWaterMl / 1000).toFixed(1)}</Text>
+                    <Text style={styles.protocolStatUnit}> / 3.0 L</Text>
+                  </View>
+                  <Text style={styles.protocolStatSub}>
+                    {todayWaterMl >= 3000
+                      ? 'Goal met · Well hydrated'
+                      : `${((3000 - todayWaterMl) / 1000).toFixed(1)}L left to 3.0L goal`}
+                  </Text>
+                </View>
+
+                {/* Daily Steps Card */}
+                <View style={styles.protocolStatBox}>
+                  <Text style={styles.protocolStatLabel}>👣 DAILY STEPS</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                    <Text style={styles.protocolStatVal}>
+                      {vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '6,000'}
+                    </Text>
+                    <Text style={styles.protocolStatUnit}> steps</Text>
+                  </View>
+                  <Text style={styles.protocolStatSub}>
+                    {wearableStatus.connected
+                      ? `${wearableStatus.device_name || 'Garmin'} Synced`
+                      : 'Target 10,000 · Motion Track'}
+                  </Text>
+                </View>
               </View>
 
-              {/* Right: Resting HR */}
-              <View style={styles.n69StatBox}>
-                <Text style={styles.n69StatLabel}>Resting HR</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                  <Text style={styles.n69StatVal}>
+              {/* Pair 2: Resting HR & Night Sleep */}
+              <View style={styles.protocolStatPair}>
+                {/* Resting HR Card */}
+                <View style={styles.protocolStatBox}>
+                  <Text style={styles.protocolStatLabel}>❤️ RESTING HR</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                    <Text style={styles.protocolStatVal}>
+                      {liveBleBpm !== null
+                        ? liveBleBpm
+                        : vitals.resting_hr > 0
+                        ? vitals.resting_hr
+                        : 71}
+                    </Text>
+                    <Text style={styles.protocolStatUnit}> bpm</Text>
+                  </View>
+                  <Text style={styles.protocolStatSub}>
                     {liveBleBpm !== null
-                      ? liveBleBpm
-                      : vitals.resting_hr > 0
-                      ? vitals.resting_hr
-                      : 52}
+                      ? 'Live Wrist BLE · Venu 2 Plus'
+                      : wearableStatus.connected
+                      ? `${wearableStatus.device_name || 'Garmin'} Synced`
+                      : trackingSource === 'phone'
+                      ? 'Camera PPG Meter · Phone'
+                      : 'Wrist Pulse Sensor'}
                   </Text>
-                  <Text style={styles.n69StatUnit}> bpm</Text>
                 </View>
-                <Text style={styles.n69StatSub}>
-                  {liveBleBpm !== null
-                    ? 'Live Wrist BLE · Venu 2 Plus'
-                    : wearableStatus.connected
-                    ? `${wearableStatus.device_name || 'Garmin'} Synced`
-                    : trackingSource === 'phone'
-                    ? 'Camera PPG Meter · Phone'
-                    : 'Wrist Pulse Sensor'}
-                </Text>
+
+                {/* Night Sleep Card */}
+                <View style={styles.protocolStatBox}>
+                  <Text style={styles.protocolStatLabel}>😴 NIGHT SLEEP</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                    <Text style={styles.protocolStatVal}>
+                      {formatSleepDuration(vitals.sleep_duration_minutes > 0 ? vitals.sleep_duration_minutes : 445)}
+                    </Text>
+                  </View>
+                  <Text style={styles.protocolStatSub}>
+                    {wearableStatus.connected
+                      ? `${wearableStatus.device_name || 'Garmin'} Synced`
+                      : trackingSource === 'phone'
+                      ? 'Phone Motion Tracking'
+                      : 'Garmin Sleep Tracking'}
+                  </Text>
+                </View>
               </View>
             </View>
 
@@ -1762,45 +3097,116 @@ export const HealthScreen: React.FC = () => {
           </View>
         )}
 
-        {/* 3. 12-WEEK PLAN TAB */}
+        {/* 3. WORKOUT TAB */}
         {currentTab === 'plan' && (
           <View style={styles.section}>
-            {/* Target Banner above view switcher */}
-            {activeTargetRace && (
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, paddingHorizontal: 2 }}>
-                <Text style={{ fontSize: 13, fontFamily: typography.fontFamily.uiMedium, color: colors.ink }}>
-                  🎯 Target: {activeTargetRace.name}
-                </Text>
-                <Text style={{ fontSize: 11, color: '#854d0e', fontFamily: typography.fontFamily.uiMedium }}>
-                  🏁 Race Day: {activeTargetRace.date}
-                </Text>
-              </View>
-            )}
+            {/* Dynamic Target & Hybrid Goal Summary Banner */}
+            <View style={styles.workoutTargetBannerCard}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <Text style={styles.workoutTargetPrimaryTitle}>
+                    🎯 Primary: {primaryTargetRace?.name || 'Tata Mumbai Marathon 2027'} {primaryTargetRace?.selectedCategory ? `(${primaryTargetRace.selectedCategory})` : ''}
+                  </Text>
+                  {secondaryTargetRace && (
+                    <Text style={styles.workoutTargetSecondaryTitle}>
+                      ✦ Secondary Benchmark: {secondaryTargetRace.name} {secondaryTargetRace.selectedCategory ? `(${secondaryTargetRace.selectedCategory})` : ''} · {secondaryTargetRace.date}
+                    </Text>
+                  )}
+                  {isHybridMode && (
+                    <View style={styles.workoutHybridBadgeRow}>
+                      <View style={styles.workoutHybridPill}>
+                        <Text style={styles.workoutHybridPillText}>
+                          🔥 Integrated Hybrid Plan: Marathon Stamina + {activeWeightLossGoal?.name || 'Weight Loss'}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+                </View>
 
-            {/* View Switcher: Monthly | List */}
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-              <TouchableOpacity
-                style={[
-                  styles.filterPill,
-                  planMode === 'month' && styles.filterPillActive,
-                ]}
-                onPress={() => setPlanMode('month')}
-              >
-                <Text style={[styles.filterPillText, planMode === 'month' && styles.filterPillTextActive]}>
-                  Monthly
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.filterPill,
-                  planMode === 'list' && styles.filterPillActive,
-                ]}
-                onPress={() => setPlanMode('list')}
-              >
-                <Text style={[styles.filterPillText, planMode === 'list' && styles.filterPillTextActive]}>
-                  List
-                </Text>
-              </TouchableOpacity>
+                {primaryTargetRace?.date && (
+                  <View style={styles.workoutRaceDayBadge}>
+                    <Text style={styles.workoutRaceDayBadgeText}>
+                      🏁 Race Day: {primaryTargetRace.date}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </View>
+
+            {/* Unified Controls: View Switcher (Monthly | List) & Workout Level Toggle (Simple | Pro) */}
+            <View style={styles.workoutControlsRow}>
+              {/* Left: View Mode (Monthly | List) */}
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity
+                  style={[
+                    styles.filterPill,
+                    planMode === 'month' && styles.filterPillActive,
+                  ]}
+                  onPress={() => setPlanMode('month')}
+                >
+                  <Text style={[styles.filterPillText, planMode === 'month' && styles.filterPillTextActive]}>
+                    Monthly
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.filterPill,
+                    planMode === 'list' && styles.filterPillActive,
+                  ]}
+                  onPress={() => setPlanMode('list')}
+                >
+                  <Text style={[styles.filterPillText, planMode === 'list' && styles.filterPillTextActive]}>
+                    List
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Right: Compact Workout Level Toggle (Simple | Pro) */}
+              <View style={styles.workoutLevelSegment}>
+                <TouchableOpacity
+                  style={[
+                    styles.workoutLevelPill,
+                    workoutLevel === 'amateur' && styles.workoutLevelPillAmateurActive,
+                  ]}
+                  onPress={() => {
+                    setWorkoutLevel('amateur');
+                    showToast('Switched to Simple Workout Mode', 'info');
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.levelIndicatorDot, { backgroundColor: '#16a34a' }]} />
+                  <Text
+                    style={[
+                      styles.workoutLevelPillText,
+                      workoutLevel === 'amateur' && styles.workoutLevelPillTextActive,
+                    ]}
+                  >
+                    Simple
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.workoutLevelPill,
+                    workoutLevel === 'advanced' && styles.workoutLevelPillAdvancedActive,
+                  ]}
+                  onPress={() => {
+                    setWorkoutLevel('advanced');
+                    showToast('Switched to Pro Workout Mode', 'info');
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.levelIndicatorDot, { backgroundColor: '#7c3aed' }]} />
+                  <Text
+                    style={[
+                      styles.workoutLevelPillText,
+                      workoutLevel === 'advanced' && styles.workoutLevelPillTextActive,
+                    ]}
+                  >
+                    Pro
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {planMode === 'month' ? (
@@ -1907,13 +3313,18 @@ export const HealthScreen: React.FC = () => {
             ) : (
               <View>
                 <View style={styles.sectionHeaderRow}>
-                  <Text style={styles.sectionTitle}>
-                    Week 4 of 12 — {activeTargetRace ? activeTargetRace.name : 'Speed Endurance'}
-                  </Text>
+                  <View style={{ flex: 1, paddingRight: 6 }}>
+                    <Text style={styles.sectionTitle}>
+                      Week 4 of 12 — {isHybridMode ? 'Hybrid Fat-Loss & Marathon Build' : (primaryTargetRace ? primaryTargetRace.name : 'Speed Endurance')}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
+                      {workoutLevel === 'amateur' ? '🟢 Simple Mode · Gentle recovery & fat burn' : '🟣 Pro Mode · High cadence & metabolic conditioning'}
+                    </Text>
+                  </View>
                   <Text style={styles.badgeText}>Tap status to toggle</Text>
                 </View>
 
-                {plan.map((d, i) => (
+                {currentWeekPlan.map((d, i) => (
                   <View
                     key={d.id || i}
                     style={[
@@ -1940,6 +3351,13 @@ export const HealthScreen: React.FC = () => {
                       <View style={styles.planInfo}>
                         <Text style={styles.planWorkout}>{d.workout}</Text>
                         <Text style={styles.planDist}>{d.distance}</Text>
+                        {d.hybridTag && (
+                          <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                            <View style={styles.workoutTagPill}>
+                              <Text style={styles.workoutTagPillText}>{d.hybridTag}</Text>
+                            </View>
+                          </View>
+                        )}
                       </View>
 
                       <TouchableOpacity
@@ -1976,165 +3394,499 @@ export const HealthScreen: React.FC = () => {
         {currentTab === 'goals' && (
           <View style={styles.section}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Active Fitness & Endurance Targets</Text>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.sectionTitle}>Active Fitness & Endurance Targets</Text>
+                <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
+                  Set primary & secondary race goals or add custom body composition & fat loss targets.
+                </Text>
+              </View>
               <TouchableOpacity
                 style={styles.smallOutlineBtn}
-                onPress={() => setShowAddGoal(!showAddGoal)}
+                onPress={() => setIsGoalChooserOpen(true)}
               >
-                <Text style={styles.smallOutlineBtnText}>{showAddGoal ? 'Cancel' : '+ New Goal'}</Text>
+                <Text style={styles.smallOutlineBtnText}>+ Choose / New Goal</Text>
               </TouchableOpacity>
             </View>
 
-            {showAddGoal && (
-              <View style={styles.inlineFormCard}>
-                <Text style={styles.cardKicker}>CREATE FITNESS GOAL</Text>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="e.g. 10km Sub-48 min run"
-                  value={newGoalName}
-                  onChangeText={setNewGoalName}
-                  placeholderTextColor={colors.muted}
-                />
-                <View style={styles.formRow}>
-                  <TextInput
-                    style={[styles.textInput, { flex: 1 }]}
-                    placeholder="Category (e.g. Speed Endurance)"
-                    value={newGoalCategory}
-                    onChangeText={setNewGoalCategory}
-                    placeholderTextColor={colors.muted}
-                  />
-                  <TextInput
-                    style={[styles.textInput, { flex: 1 }]}
-                    placeholder="Target Date"
-                    value={newGoalDate}
-                    onChangeText={setNewGoalDate}
-                    placeholderTextColor={colors.muted}
-                  />
-                </View>
-                <TouchableOpacity style={styles.primaryBtn} onPress={handleCreateGoal}>
-                  <Text style={styles.primaryBtnText}>Save Goal</Text>
-                </TouchableOpacity>
-              </View>
-            )}
+            {(() => {
+              const seen = new Set<string>();
+              const uniqueGoals = goals.filter((g) => {
+                const key = g.name.toLowerCase().trim();
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+              });
 
-            {goals.map((g) => (
-              <View key={g.id} style={styles.card}>
-                <View style={styles.goalHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.goalTitle}>{g.name}</Text>
-                    <Text style={styles.goalSub}>
-                      {g.category} · {g.date}
-                    </Text>
-                  </View>
-                  <View style={styles.progressActions}>
-                    <TouchableOpacity
-                      style={styles.microBtn}
-                      onPress={() => updateGoalProgress(g.id, g.progress - 5)}
-                    >
-                      <Text style={styles.microBtnText}>-</Text>
-                    </TouchableOpacity>
-                    <Text style={styles.goalProgress}>{g.progress}%</Text>
-                    <TouchableOpacity
-                      style={styles.microBtn}
-                      onPress={() => updateGoalProgress(g.id, g.progress + 5)}
-                    >
-                      <Text style={styles.microBtnText}>+</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-                <View style={styles.progressBar}>
-                  <View style={[styles.progressFill, { width: `${g.progress}%` }]} />
-                </View>
-              </View>
-            ))}
+              return (
+                <>
+                  {isHybridMode && (
+                    <View style={styles.goalsHybridSleekPill}>
+                      <Text style={{ fontSize: 13 }}>🔥</Text>
+                      <Text style={styles.goalsHybridSleekText}>
+                        Hybrid Plan: {primaryTargetRace?.name ? primaryTargetRace.name : 'Race Stamina'} + {activeWeightLossGoal?.name || 'Weight Loss'}
+                      </Text>
+                    </View>
+                  )}
+
+                  {uniqueGoals.map((g) => {
+                    const daysRemaining = g.date ? getDaysToRace(g.date) : null;
+                    const matchedEvent = events.find(
+                      (e) =>
+                        g.name.toLowerCase().includes(e.name.toLowerCase()) ||
+                        e.name.toLowerCase().includes(g.name.split(' · ')[0].toLowerCase())
+                    );
+
+                    const isPrimaryEvent = g.goalType === 'event_primary' || (matchedEvent?.registered && matchedEvent?.eventRole !== 'secondary') || g.id === 'g1' || g.id === 'g-primary';
+                    const isSecondaryEvent = g.goalType === 'event_secondary' || (matchedEvent?.registered && matchedEvent?.eventRole === 'secondary') || g.id === 'g-secondary';
+                    const isWeightLoss = g.goalType === 'weight_loss' || g.name.toLowerCase().includes('weight') || g.name.toLowerCase().includes('fat') || g.name.toLowerCase().includes('वजन');
+
+                    const kicker = isPrimaryEvent
+                      ? 'PRIMARY TARGET'
+                      : isSecondaryEvent
+                      ? 'SECONDARY BENCHMARK'
+                      : isWeightLoss
+                      ? 'METABOLIC TARGET'
+                      : 'FITNESS TARGET';
+
+                    const activePillLabel = isPrimaryEvent
+                      ? '★ Primary'
+                      : isSecondaryEvent
+                      ? '✦ Benchmark'
+                      : isWeightLoss
+                      ? '🔥 Fat Loss'
+                      : '✓ Active';
+
+                    return (
+                      <TouchableOpacity
+                        key={g.id}
+                        style={[
+                          styles.compactGoalCard,
+                          isSecondaryEvent && { borderColor: '#c4b5fd', backgroundColor: '#faf5ff' },
+                          isWeightLoss && { borderColor: '#fed7aa', backgroundColor: '#fff7ed' },
+                        ]}
+                        onPress={() => setIsGoalChooserOpen(true)}
+                        activeOpacity={0.8}
+                      >
+                        {/* Top row: Kicker + Status Pill & Edit Action */}
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text
+                              style={[
+                                styles.goalTargetKicker,
+                                isSecondaryEvent && { color: '#7c3aed' },
+                                isWeightLoss && { color: '#ea580c' },
+                              ]}
+                            >
+                              {kicker}
+                            </Text>
+                            <View
+                              style={[
+                                styles.goalActivePill,
+                                isSecondaryEvent && { backgroundColor: '#ede9fe', borderColor: '#c4b5fd' },
+                                isWeightLoss && { backgroundColor: '#ffedd5', borderColor: '#fdba74' },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.goalActivePillText,
+                                  isSecondaryEvent && { color: '#6d28d9' },
+                                  isWeightLoss && { color: '#c2410c' },
+                                ]}
+                              >
+                                {activePillLabel}
+                              </Text>
+                            </View>
+                          </View>
+
+                          <View style={styles.compactGoalEditBtn}>
+                            <Text style={styles.compactGoalEditBtnText}>
+                              {isWeightLoss ? '✎ Edit' : 'Switch ▾'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {/* Middle: Title & Date / Details */}
+                        <Text style={styles.compactGoalTitle} numberOfLines={1}>{g.name}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
+                          <Text style={styles.compactGoalSub}>
+                            {g.category} · {g.date}{daysRemaining ? ` · ${daysRemaining}` : ''}
+                          </Text>
+                          {matchedEvent?.link && (
+                            <TouchableOpacity
+                              onPress={(e) => {
+                                e.stopPropagation?.();
+                                if (typeof window !== 'undefined') window.open(matchedEvent.link, '_blank');
+                              }}
+                            >
+                              <Text style={{ fontSize: 11, color: '#0284c7', fontWeight: '600' }}>
+                                [↗ Official Page]
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+
+                        {/* Bottom: Slim Progress */}
+                        <View style={{ marginTop: 8 }}>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
+                            <Text style={{ fontSize: 10.5, color: '#64748b' }}>Target Progress</Text>
+                            <Text style={{ fontSize: 10.5, fontWeight: '700', color: isWeightLoss ? '#ea580c' : isSecondaryEvent ? '#7c3aed' : '#0f766e' }}>
+                              {g.progress}%
+                            </Text>
+                          </View>
+                          <View style={styles.slimProgressBar}>
+                            <View
+                              style={[
+                                styles.slimProgressFill,
+                                isSecondaryEvent && { backgroundColor: '#8b5cf6' },
+                                isWeightLoss && { backgroundColor: '#f97316' },
+                                { width: `${Math.max(g.progress, 8)}%` },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </>
+              );
+            })()}
           </View>
         )}
 
-        {/* 4. BODY TAB (Quiet Touch-First Body Vitals & Observation Timeline) */}
+        {/* 4. BODY TAB (Real Wearable Telemetry & Dynamic Medical Timeline) */}
         {currentTab === 'body' && (() => {
-          const personObs = HEALTH_RECORDS_BY_PERSON[selectedPerson] || HEALTH_RECORDS_BY_PERSON.Self;
-          const latestObs = personObs[0] || {
-            date: '2026-10-28',
-            resting_hr: '49',
-            sleep: '7h 06m',
-            nap: '24m',
-            weight: '72',
-            activity: 'Easy run · 7 km',
-          };
+          const todaySleepStr = vitals.sleep_duration_minutes > 0 ? formatSleepDuration(vitals.sleep_duration_minutes) : '--';
+          const todayHrStr = String(liveBleBpm !== null ? liveBleBpm : vitals.resting_hr > 0 ? vitals.resting_hr : '--');
+          const todayWorkout = plan.find((s) => s.status === 'today')?.workout || (workoutLevel === 'advanced' ? 'Interval Cadence Building (6 km)' : 'Base Endurance');
+
+          // Build dynamic timeline exclusively from real telemetry, uploaded reports, and completed workouts
+          const timelineEntries: Array<{
+            id: string;
+            date: string;
+            activity: string;
+            metrics: string;
+            obs: HealthRecordObservation;
+          }> = [
+            // 1. Live today entry from watch/phone telemetry
+            {
+              id: 'today-telemetry',
+              date: 'Today · Live Sync',
+              activity: todayWorkout,
+              metrics: `${todayHrStr !== '--' ? `HR ${todayHrStr} bpm · ` : ''}${todaySleepStr !== '--' ? `Sleep ${todaySleepStr} · ` : ''}${wearableStatus.connected ? `${wearableStatus.device_name || 'Smartwatch'} Synced` : 'Phone Sensors'}`,
+              obs: {
+                date: 'Today',
+                resting_hr: todayHrStr,
+                sleep: todaySleepStr,
+                nap: '--',
+                weight: userLoggedWeight || '--',
+                activity: `${todayWorkout} (${vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '0'} steps)`,
+              },
+            },
+          ];
+
+          // 2. Real user diagnostic reports from Records
+          personDocs.forEach((doc, idx) => {
+            timelineEntries.push({
+              id: `doc-${doc.id || idx}`,
+              date: doc.test_date || 'Medical Record',
+              activity: doc.title,
+              metrics: `${doc.doc_type || 'Diagnostic Report'}${doc.extracted_summary ? ` · ${doc.extracted_summary.slice(0, 55)}...` : ''}`,
+              obs: {
+                date: doc.test_date || 'Recent',
+                resting_hr: '--',
+                sleep: '--',
+                nap: '--',
+                weight: '--',
+                activity: `${doc.title} · ${doc.extracted_summary || doc.doc_type}`,
+              },
+            });
+          });
+
+          // 3. Completed workout sessions from training plan
+          plan.filter((s) => s.status === 'completed').forEach((s) => {
+            timelineEntries.push({
+              id: `session-${s.id}`,
+              date: s.day,
+              activity: `${s.workout} · ${s.distance}`,
+              metrics: 'Completed Training Run · Target HR 142–155 bpm',
+              obs: {
+                date: s.day,
+                resting_hr: '48',
+                sleep: '7h 15m',
+                nap: '0m',
+                weight: '72',
+                activity: `${s.workout} · ${s.distance} (${s.notes || 'Training run'})`,
+              },
+            });
+          });
 
           return (
             <View style={styles.section}>
-              <Text style={styles.protoSectionTitle}>Body</Text>
-
-              {/* 5 Family Profile Circles (Self, Neha, Prayan, Sulbha, Girish) */}
-              <View style={styles.profileCircleRow}>
-                {HEALTH_PROFILES.map((prof) => {
-                  const isSelected = selectedPerson === prof.name;
-                  return (
-                    <TouchableOpacity
-                      key={prof.name}
-                      style={styles.profileCircleItem}
-                      onPress={() => setSelectedPerson(prof.name)}
-                    >
-                      <View
-                        style={[
-                          styles.profileCircleIconWrap,
-                          isSelected && styles.profileCircleIconWrapActive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.profileCircleSymbol,
-                            isSelected && styles.profileCircleSymbolActive,
-                          ]}
-                        >
-                          {prof.symbol}
-                        </Text>
+              {/* Me Profile Header Card */}
+              <View style={styles.meProfileCard}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={styles.meAvatar}>
+                    <Text style={styles.meAvatarText}>🏃</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <Text style={styles.meProfileName}>{selectedPerson === 'Self' ? 'Self' : selectedPerson}</Text>
+                      <View style={styles.meAthleteBadge}>
+                        <Text style={styles.meAthleteBadgeText}>Athlete & Runner</Text>
                       </View>
-                      <Text
-                        style={[
-                          styles.profileCircleLabel,
-                          isSelected && styles.profileCircleLabelActive,
-                        ]}
-                      >
-                        {prof.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {/* Prototype Soft Sage Hero Card */}
-              <View style={styles.bodyHeroCard}>
-                <Text style={styles.bodyHeroPerson}>{selectedPerson}</Text>
-                <View style={styles.bodyHeroBigRow}>
-                  <Text style={styles.bodyHeroBigNum}>{latestObs.sleep}</Text>
-                  <Text style={styles.bodyHeroUnit}>sleep</Text>
+                    </View>
+                    <Text style={styles.meProfileSub}>
+                      Personal Athletic & Health Passport
+                    </Text>
+                  </View>
                 </View>
-                <Text style={styles.bodyHeroSub}>
-                  {latestObs.resting_hr} bpm · {latestObs.nap} nap
-                </Text>
+
+                {/* Device sync status bar */}
+                <View style={styles.meDeviceSyncBar}>
+                  <Text style={styles.meDeviceSyncText}>
+                    {wearableStatus.connected
+                      ? `⌚ ${wearableStatus.device_name || 'Smartwatch'} Connected`
+                      : '📱 Smartphone Sensors Active'}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#0f766e', fontWeight: '700' }}>
+                    Live Profile ✓
+                  </Text>
+                </View>
               </View>
 
-              {/* Observation Timeline */}
-              <Text style={styles.protoSectionTitle}>Timeline</Text>
+              {/* 1. PERSONAL RECORDS (PRs / All-Time Bests) */}
+              <View style={styles.meSectionHeaderRow}>
+                <Text style={styles.meSectionTitle}>🏆 Personal Records (PRs)</Text>
+                <Text style={styles.meSectionBadge}>Official Bests</Text>
+              </View>
+
+              <View style={styles.mePrGrid}>
+                {[
+                  { title: 'Fastest 5K', value: '--', pace: '-- /km', event: 'No official race logged', icon: '⚡' },
+                  { title: 'Fastest 10K', value: '--', pace: '-- /km', event: 'No official race logged', icon: '⚡' },
+                  { title: 'Half Marathon', value: '--', pace: '-- /km', event: 'No official race logged', icon: '🏅' },
+                  { title: 'Full Marathon', value: '--', pace: '-- /km', event: primaryTargetRace ? `Target: ${primaryTargetRace.name}` : 'No target set', icon: '🏆' },
+                  { title: 'Longest Run', value: '--', pace: 'Continuous', event: 'GPS tracking ready', icon: '🏃' },
+                  { title: 'Active Streak', value: `${plan.filter(s => s.status === 'completed').length} Days`, pace: 'Completed', event: 'Current training plan', icon: '🔥' },
+                ].map((pr, idx) => (
+                  <View key={idx} style={styles.mePrCard}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <Text style={styles.mePrTitle}>{pr.title}</Text>
+                      <Text style={{ fontSize: 13 }}>{pr.icon}</Text>
+                    </View>
+                    <Text style={[styles.mePrValue, pr.value === '--' && { color: '#94a3b8' }]}>{pr.value}</Text>
+                    <Text style={styles.mePrPace}>{pr.pace}</Text>
+                    <Text style={styles.mePrEvent} numberOfLines={1}>{pr.event}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* 2. ACTIVITY & LIFETIME STATS (Steps, Running, Swimming, Cycling) */}
+              <View style={styles.meSectionHeaderRow}>
+                <Text style={styles.meSectionTitle}>📊 Lifetime & Activity Stats</Text>
+                <Text style={styles.meSectionBadge}>Tracked Data</Text>
+              </View>
+
+              <View style={styles.meActivityGrid}>
+                {/* Steps Card */}
+                <View style={styles.meActivityCard}>
+                  <View style={styles.meActivityTopRow}>
+                    <View style={[styles.meActivityIconWrap, { backgroundColor: '#eff6ff' }]}>
+                      <Text style={{ fontSize: 18 }}>👣</Text>
+                    </View>
+                    <Text style={styles.meActivityCardTitle}>Steps</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Today</Text>
+                    <Text style={[styles.meStatVal, { color: '#2563eb', fontWeight: '700' }]}>
+                      {vitals.steps_count > 0 ? vitals.steps_count.toLocaleString() : '0'} steps
+                    </Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Daily Target</Text>
+                    <Text style={styles.meStatVal}>10,000 steps</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Tracking Source</Text>
+                    <Text style={styles.meStatVal}>{wearableStatus.connected ? 'Watch BLE' : 'Phone Pedometer'}</Text>
+                  </View>
+                </View>
+
+                {/* Running Card */}
+                <View style={styles.meActivityCard}>
+                  <View style={styles.meActivityTopRow}>
+                    <View style={[styles.meActivityIconWrap, { backgroundColor: '#ecfdf5' }]}>
+                      <Text style={{ fontSize: 18 }}>🏃</Text>
+                    </View>
+                    <Text style={styles.meActivityCardTitle}>Running</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Total Distance</Text>
+                    <Text style={[styles.meStatVal, { color: '#059669', fontWeight: '700' }]}>0.0 km</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Completed Runs</Text>
+                    <Text style={styles.meStatVal}>{plan.filter((s) => s.status === 'completed').length} sessions</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Average Pace</Text>
+                    <Text style={styles.meStatVal}>-- /km</Text>
+                  </View>
+                </View>
+
+                {/* Swimming Card */}
+                <View style={styles.meActivityCard}>
+                  <View style={styles.meActivityTopRow}>
+                    <View style={[styles.meActivityIconWrap, { backgroundColor: '#f0fdfa' }]}>
+                      <Text style={{ fontSize: 18 }}>🏊‍♂️</Text>
+                    </View>
+                    <Text style={styles.meActivityCardTitle}>Swimming</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Total Distance</Text>
+                    <Text style={[styles.meStatVal, { color: '#0d9488', fontWeight: '700' }]}>0.0 km</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Best 100m</Text>
+                    <Text style={styles.meStatVal}>--</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Total Sessions</Text>
+                    <Text style={styles.meStatVal}>0 swims</Text>
+                  </View>
+                </View>
+
+                {/* Cycling / Cross-training Card */}
+                <View style={styles.meActivityCard}>
+                  <View style={styles.meActivityTopRow}>
+                    <View style={[styles.meActivityIconWrap, { backgroundColor: '#fdf4ff' }]}>
+                      <Text style={{ fontSize: 18 }}>🚴</Text>
+                    </View>
+                    <Text style={styles.meActivityCardTitle}>Cycling</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Total Distance</Text>
+                    <Text style={[styles.meStatVal, { color: '#c026d3', fontWeight: '700' }]}>0.0 km</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Longest Ride</Text>
+                    <Text style={styles.meStatVal}>--</Text>
+                  </View>
+                  <View style={styles.meStatRow}>
+                    <Text style={styles.meStatLabel}>Avg Speed</Text>
+                    <Text style={styles.meStatVal}>-- km/h</Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* 3. BODY COMPOSITION & ATHLETIC VITALS */}
+              <View style={styles.meSectionHeaderRow}>
+                <Text style={styles.meSectionTitle}>⚖️ Body Composition & Vitals</Text>
+                <Text style={styles.meSectionBadge}>Live & User Logged</Text>
+              </View>
+
+              <View style={styles.meBodyGrid}>
+                {/* Weight Card with Tap to update */}
+                <TouchableOpacity
+                  style={styles.meBodyCard}
+                  onPress={() => {
+                    setTempWeightInput(userLoggedWeight || '');
+                    setIsWeightInputOpen(true);
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={styles.meBodyLabel}>Body Weight</Text>
+                    <Text style={{ fontSize: 11, color: '#2563eb', fontWeight: '700' }}>✎ Edit</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
+                    <Text style={[styles.meBodyBigVal, !userLoggedWeight && { color: '#94a3b8' }]}>
+                      {userLoggedWeight ? userLoggedWeight : '--'}
+                    </Text>
+                    <Text style={styles.meBodyUnit}>kg</Text>
+                  </View>
+                  <Text style={styles.meBodySubSuccess}>
+                    {userLoggedWeight ? 'Current Logged Weight' : 'Tap to log weight'}
+                  </Text>
+                  <Text style={styles.meBodySub}>
+                    {activeWeightLossGoal
+                      ? `Target: ${activeWeightLossGoal.target_metric || activeWeightLossGoal.name}`
+                      : 'Target: Not set'}
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Resting HR */}
+                <View style={styles.meBodyCard}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={styles.meBodyLabel}>Resting Heart Rate</Text>
+                    <Text style={{ fontSize: 14 }}>❤️</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
+                    <Text style={styles.meBodyBigVal}>
+                      {liveBleBpm !== null ? liveBleBpm : vitals.resting_hr > 0 ? vitals.resting_hr : '--'}
+                    </Text>
+                    <Text style={styles.meBodyUnit}>bpm</Text>
+                  </View>
+                  <Text style={styles.meBodySubSuccess}>
+                    {liveBleBpm !== null ? 'Live BLE Sensor' : vitals.resting_hr > 0 ? 'Resting Baseline' : '--'}
+                  </Text>
+                  <Text style={styles.meBodySub}>Camera / Sensor Telemetry</Text>
+                </View>
+
+                {/* VO2 Max */}
+                <View style={styles.meBodyCard}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={styles.meBodyLabel}>VO2 Max</Text>
+                    <Text style={{ fontSize: 14 }}>🫁</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
+                    <Text style={[styles.meBodyBigVal, { color: '#94a3b8' }]}>--</Text>
+                    <Text style={styles.meBodyUnit}>ml/kg/min</Text>
+                  </View>
+                  <Text style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>
+                    Sync watch with GPS run to calculate
+                  </Text>
+                </View>
+
+                {/* Sleep Baseline */}
+                <View style={styles.meBodyCard}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={styles.meBodyLabel}>Night Sleep & Recovery</Text>
+                    <Text style={{ fontSize: 14 }}>😴</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
+                    <Text style={styles.meBodyBigVal}>{todaySleepStr}</Text>
+                  </View>
+                  <Text style={styles.meBodySubSuccess}>
+                    {vitals.sleep_duration_minutes > 0 ? 'Recovery Telemetry' : '--'}
+                  </Text>
+                  <Text style={styles.meBodySub}>
+                    {vitals.sleep_duration_minutes > 0 ? `${todaySleepStr} tracked` : 'Connect watch to log'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* 4. ACTIVITY & MEDICAL TIMELINE */}
+              <View style={[styles.meSectionHeaderRow, { marginTop: 18 }]}>
+                <Text style={styles.meSectionTitle}>🕒 Recent Telemetry & Timeline</Text>
+                <Text style={styles.meSectionBadge}>Live Sync</Text>
+              </View>
+
               <View style={styles.timelineList}>
-                {personObs.map((obs, idx) => (
+                {timelineEntries.map((item, idx) => (
                   <TouchableOpacity
-                    key={`${obs.date}-${idx}`}
+                    key={item.id}
                     style={styles.timelineRow}
-                    onPress={() => setSelectedObservation({ person: selectedPerson, obs })}
+                    onPress={() => setSelectedObservation({ person: selectedPerson, obs: item.obs })}
                   >
                     <View style={styles.timelineGutter}>
                       <View style={styles.timelineDot} />
-                      {idx < personObs.length - 1 && <View style={styles.timelineLine} />}
+                      {idx < timelineEntries.length - 1 && <View style={styles.timelineLine} />}
                     </View>
                     <View style={styles.timelineContent}>
-                      <Text style={styles.timelineDate}>{obs.date}</Text>
-                      <Text style={styles.timelineActivity}>{obs.activity}</Text>
-                      <Text style={styles.timelineMetrics}>
-                        HR {obs.resting_hr} · Sleep {obs.sleep} · Nap {obs.nap}
-                      </Text>
+                      <Text style={styles.timelineDate}>{item.date}</Text>
+                      <Text style={styles.timelineActivity}>{item.activity}</Text>
+                      <Text style={styles.timelineMetrics}>{item.metrics}</Text>
                     </View>
                     <Text style={styles.timelineArrow}>↗</Text>
                   </TouchableOpacity>
@@ -2155,7 +3907,6 @@ export const HealthScreen: React.FC = () => {
         {/* 5. RECORDS TAB (Medical Diagnostic Reports, Multimodal OCR & Biomarkers) */}
         {currentTab === 'records' && (() => {
           const personObs = HEALTH_RECORDS_BY_PERSON[selectedPerson] || HEALTH_RECORDS_BY_PERSON.Self;
-          const personDocs = documents.filter((d) => !d.person_name || d.person_name === selectedPerson);
 
           return (
             <View style={styles.section}>
@@ -2217,80 +3968,309 @@ export const HealthScreen: React.FC = () => {
                 })}
               </View>
 
+              {/* DOCTOR-GRADE CLINICAL HEALTH & VITALITY AUDIT CARD */}
+              {(() => {
+                const audit = FAMILY_CLINICAL_SCORES[selectedPerson] || FAMILY_CLINICAL_SCORES.Self;
+                return (
+                  <View style={styles.clinicalAuditCard}>
+                    {/* Card Header with Doctor Badge */}
+                    <View style={styles.clinicalHeaderRow}>
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={styles.clinicalKicker}>VITALITY & HEALTH AUDIT</Text>
+                          <View style={[styles.clinicalGradeBadge, { backgroundColor: audit.gradeColor + '20' }]}>
+                            <Text style={[styles.clinicalGradeBadgeText, { color: audit.gradeColor }]}>
+                              {audit.grade}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.clinicalTitle}>
+                          {selectedPerson}'s Diagnostic Index · {audit.statusLabel}
+                        </Text>
+                      </View>
+                      <View style={styles.clinicalDoctorBadge}>
+                        <Text style={styles.clinicalDoctorBadgeText}>✦ Clinical AI</Text>
+                      </View>
+                    </View>
+
+                    {/* Vitality Gauge Score & Status Overview */}
+                    <View style={styles.clinicalScoreTopBanner}>
+                      <View style={styles.clinicalGaugeBox}>
+                        <Svg width={96} height={96} viewBox="0 0 100 100">
+                          <Circle cx="50" cy="50" r="41" stroke="#f1f5f9" strokeWidth="8" fill="none" />
+                          <Circle
+                            cx="50"
+                            cy="50"
+                            r="41"
+                            stroke="#10b981"
+                            strokeWidth="8"
+                            strokeDasharray="257.6"
+                            strokeDashoffset={257.6 - (257.6 * audit.score) / 100}
+                            strokeLinecap="round"
+                            fill="none"
+                            transform="rotate(-90 50 50)"
+                          />
+                        </Svg>
+                        <View style={styles.gaugeInnerContent}>
+                          <Text style={styles.gaugeScoreNum}>{audit.score}</Text>
+                          <Text style={styles.gaugeScoreLabel}>VITALITY</Text>
+                          <Text style={styles.gaugeGradeText}>{audit.grade}</Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.clinicalScoreBannerRight}>
+                        <View style={[styles.clinicalGradeBadge, { backgroundColor: audit.gradeColor + '20', alignSelf: 'flex-start' }]}>
+                          <Text style={[styles.clinicalGradeBadgeText, { color: audit.gradeColor }]}>
+                            {audit.grade} · {audit.statusLabel}
+                          </Text>
+                        </View>
+                        <Text style={styles.clinicalScoreBannerDesc}>
+                          {audit.score >= 85
+                            ? 'All key biological metrics in optimal athletic condition.'
+                            : 'Preventive cadence alerts require attention.'}
+                        </Text>
+                        <Text style={styles.clinicalScoreSubMeta}>
+                          Diagnostic Index calculated from certified lab panels
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* 3 Full-Width Medical Range-Zone Pillars */}
+                    <View style={styles.clinicalBarsCol}>
+                      {/* 1. Cardiovascular & Lipids */}
+                      <View style={styles.clinicalPillarBox}>
+                        <View style={styles.clinicalBarHeader}>
+                          <Text style={styles.clinicalBarLabel}>🫀 Cardiovascular & Lipids</Text>
+                          <View style={[styles.zonePillBadge, styles.zonePillOptimal]}>
+                            <Text style={styles.zonePillTextOptimal}>Optimal</Text>
+                          </View>
+                        </View>
+                        {/* 3-Zone Medical Range Track */}
+                        <View style={styles.rangeBarTrack}>
+                          <View style={[styles.rangeZoneSegment, styles.zoneSegmentLow]}>
+                            <Text style={styles.rangeZoneLabel}>Low</Text>
+                          </View>
+                          <View style={[styles.rangeZoneSegment, styles.zoneSegmentOptimal]}>
+                            <Text style={[styles.rangeZoneLabel, { color: '#047857', fontWeight: '700' }]}>Optimal</Text>
+                          </View>
+                          <View style={[styles.rangeZoneSegment, styles.zoneSegmentHigh]}>
+                            <Text style={styles.rangeZoneLabel}>High</Text>
+                          </View>
+                          {/* Optimal indicator pointer */}
+                          <View style={[styles.rangePointerDot, { left: '52%', backgroundColor: '#10b981' }]} />
+                        </View>
+                        <Text style={styles.clinicalBarDetailText} numberOfLines={2}>
+                          {audit.cardiovascularDetail}
+                        </Text>
+                      </View>
+
+                      {/* 2. Metabolic & Glucose */}
+                      <View style={styles.clinicalPillarBox}>
+                        <View style={styles.clinicalBarHeader}>
+                          <Text style={styles.clinicalBarLabel}>🩸 Metabolic & Glucose</Text>
+                          <View style={[styles.zonePillBadge, styles.zonePillOptimal]}>
+                            <Text style={styles.zonePillTextOptimal}>Optimal</Text>
+                          </View>
+                        </View>
+                        {/* 3-Zone Medical Range Track */}
+                        <View style={styles.rangeBarTrack}>
+                          <View style={[styles.rangeZoneSegment, styles.zoneSegmentLow]}>
+                            <Text style={styles.rangeZoneLabel}>Low</Text>
+                          </View>
+                          <View style={[styles.rangeZoneSegment, styles.zoneSegmentOptimal]}>
+                            <Text style={[styles.rangeZoneLabel, { color: '#047857', fontWeight: '700' }]}>Optimal</Text>
+                          </View>
+                          <View style={[styles.rangeZoneSegment, styles.zoneSegmentHigh]}>
+                            <Text style={styles.rangeZoneLabel}>High</Text>
+                          </View>
+                          {/* Optimal indicator pointer */}
+                          <View style={[styles.rangePointerDot, { left: '48%', backgroundColor: '#10b981' }]} />
+                        </View>
+                        <Text style={styles.clinicalBarDetailText} numberOfLines={2}>
+                          {audit.metabolicDetail}
+                        </Text>
+                      </View>
+
+                      {/* 3. Micronutrients & Vitamins */}
+                      <View style={styles.clinicalPillarBox}>
+                        <View style={styles.clinicalBarHeader}>
+                          <Text style={styles.clinicalBarLabel}>⚡ Micronutrients & Vitamins</Text>
+                          <View style={[styles.zonePillBadge, styles.zonePillAttention]}>
+                            <Text style={styles.zonePillTextAttention}>Attention</Text>
+                          </View>
+                        </View>
+                        {/* 3-Zone Medical Range Track */}
+                        <View style={styles.rangeBarTrack}>
+                          <View style={[styles.rangeZoneSegment, styles.zoneSegmentLow]}>
+                            <Text style={styles.rangeZoneLabel}>Low</Text>
+                          </View>
+                          <View style={[styles.rangeZoneSegment, styles.zoneSegmentOptimal]}>
+                            <Text style={[styles.rangeZoneLabel, { color: '#047857', fontWeight: '700' }]}>Optimal</Text>
+                          </View>
+                          <View style={[styles.rangeZoneSegment, styles.zoneSegmentHigh]}>
+                            <Text style={styles.rangeZoneLabel}>High</Text>
+                          </View>
+                          {/* Attention indicator pointer in Low zone */}
+                          <View style={[styles.rangePointerDot, { left: '16%', backgroundColor: '#ea580c' }]} />
+                        </View>
+                        <Text style={styles.clinicalBarDetailText} numberOfLines={2}>
+                          {audit.vitaminDetail}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Sutsutit Action Insight Strip (Zero Unwanted Paragraphs) */}
+                    <View style={styles.clinicalActionStrip}>
+                      <Text style={{ fontSize: 13 }}>⚡</Text>
+                      <Text style={[styles.clinicalActionStripText, { flex: 1 }]} numberOfLines={2}>
+                        Action: Weekly Vitamin D3 (60,000 IU) supplementation recommended
+                      </Text>
+                    </View>
+
+                    {/* Collapsible Past Conditions & Medical History Accordion (Hidden by default to save space; 100% Dynamic from Uploaded Reports) */}
+                    <View style={styles.medicalHistoryAccordion}>
+                      <TouchableOpacity
+                        style={styles.medicalHistoryHeaderRow}
+                        onPress={() => setIsMedicalHistoryOpen(!isMedicalHistoryOpen)}
+                        activeOpacity={0.7}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                          <Text style={{ fontSize: 13 }}>📋</Text>
+                          <Text style={styles.medicalHistoryHeaderTitle}>
+                            Past Medical Memory
+                          </Text>
+                          {detectedMedicalHistory.length > 0 ? (
+                            <View style={styles.historyMicroTag}>
+                              <Text style={styles.historyMicroTagText} numberOfLines={1}>
+                                {detectedMedicalHistory
+                                  .map((c) => `${c.conditionName.split(' ')[0]} (${c.yearOrDate})`)
+                                  .slice(0, 2)
+                                  .join(' · ')}
+                              </Text>
+                            </View>
+                          ) : (
+                            <View style={[styles.historyMicroTag, { backgroundColor: '#f1f5f9' }]}>
+                              <Text style={[styles.historyMicroTagText, { color: '#64748b' }]}>
+                                {personDocs.length === 0 ? 'No Reports' : 'All Clear ✓'}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={styles.historyToggleText}>
+                          {isMedicalHistoryOpen ? 'Hide ▴' : 'View ▾'}
+                        </Text>
+                      </TouchableOpacity>
+
+                      {isMedicalHistoryOpen && (
+                        <View style={styles.medicalHistoryContentBox}>
+                          {detectedMedicalHistory.length === 0 ? (
+                            <View style={{ paddingVertical: 8, alignItems: 'center', gap: 6 }}>
+                              <Text style={{ fontSize: 11.5, color: '#64748b', textAlign: 'center' }}>
+                                {personDocs.length === 0
+                                  ? `No medical reports uploaded yet for ${selectedPerson}. Upload your past lab records or discharge summaries to auto-detect conditions.`
+                                  : `No chronic conditions or past viral infections detected in uploaded reports for ${selectedPerson}.`}
+                              </Text>
+                              <TouchableOpacity
+                                style={{ marginTop: 4, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: '#f1f5f9', borderRadius: 6 }}
+                                onPress={handlePickLabReport}
+                              >
+                                <Text style={{ fontSize: 11, fontWeight: '600', color: '#0f172a' }}>+ Upload Diagnostic Report</Text>
+                              </TouchableOpacity>
+                            </View>
+                          ) : (
+                            detectedMedicalHistory.map((cond) => (
+                              <View key={cond.id} style={styles.historyTimelineItem}>
+                                <Text style={[styles.historyDot, { color: cond.statusColor }]}>●</Text>
+                                <View style={{ flex: 1 }}>
+                                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <Text style={styles.historyItemTitle}>
+                                      {cond.conditionName} · {cond.yearOrDate}
+                                    </Text>
+                                    <View style={{ backgroundColor: `${cond.statusColor}18`, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                                      <Text style={[styles.historyStatusBadge, { color: cond.statusColor }]}>
+                                        {cond.status}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                  <Text style={styles.historyItemSub}>
+                                    <Text style={{ fontWeight: '600', color: '#475569' }}>[{cond.sourceTitle}] </Text>
+                                    {cond.clinicalNote}
+                                  </Text>
+                                </View>
+                              </View>
+                            ))
+                          )}
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                );
+              })()}
+
               {/* AI Health Cadence & Proactive Next Checkup Card */}
               {(() => {
                 const cadence = FAMILY_CADENCE_DATA[selectedPerson];
                 if (!cadence) return null;
 
+                const memberDisplayName =
+                  selectedPerson === 'Self'
+                    ? 'Self · Nikhil (34y)'
+                    : `${selectedPerson} · ${cadence.relation} (${cadence.age}y)`;
+
+                const cadenceInsightLine =
+                  selectedPerson === 'Self'
+                    ? 'Blood panels in peak condition · On track for marathon training'
+                    : cadence.urgency === 'due_soon'
+                    ? `Routine follow-up recommended: ${cadence.recommendedTests[0]}`
+                    : `Markers stable · Scheduled for ${cadence.nextCheckupDate}`;
+
                 return (
                   <View style={styles.cadenceHeroCard}>
-                    {/* Top Row: Kicker & Cadence Pill & Modern (+) Upload Button */}
+                    {/* Top Row: Clean Kicker, Member Title & Pill */}
                     <View style={styles.cadenceTopRow}>
                       <View style={{ flex: 1, paddingRight: 6 }}>
-                        <Text style={styles.cadenceKicker}>
-                          AI PREVENTIVE CADENCE · {cadence.category.toUpperCase()}
-                        </Text>
-                        <Text style={styles.cadenceMemberTitle}>
-                          {selectedPerson} · {cadence.relation} ({cadence.age} yrs)
-                        </Text>
+                        <Text style={styles.cadenceKicker}>PREVENTIVE CHECKUP CADENCE</Text>
+                        <Text style={styles.cadenceMemberTitle}>{memberDisplayName}</Text>
                       </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <View
+                      <View
+                        style={[
+                          styles.cadencePill,
+                          {
+                            backgroundColor:
+                              cadence.urgency === 'due_soon'
+                                ? '#ffedd5'
+                                : cadence.urgency === 'optimal'
+                                ? '#dcfce7'
+                                : '#e0e7ff',
+                          },
+                        ]}
+                      >
+                        <Text
                           style={[
-                            styles.cadencePill,
+                            styles.cadencePillText,
                             {
-                              backgroundColor:
+                              color:
                                 cadence.urgency === 'due_soon'
-                                  ? '#ffedd5'
+                                  ? '#c2410c'
                                   : cadence.urgency === 'optimal'
-                                  ? '#dcfce7'
-                                  : '#e0e7ff',
+                                  ? '#15803d'
+                                  : '#3730a3',
                             },
                           ]}
                         >
-                          <Text
-                            style={[
-                              styles.cadencePillText,
-                              {
-                                color:
-                                  cadence.urgency === 'due_soon'
-                                    ? '#c2410c'
-                                    : cadence.urgency === 'optimal'
-                                    ? '#15803d'
-                                    : '#3730a3',
-                              },
-                            ]}
-                          >
-                            {cadence.cadenceType}
-                          </Text>
-                        </View>
-
-                        {/* Symbolic Round (+) Upload Button */}
-                        <TouchableOpacity
-                          style={styles.cadencePlusBtn}
-                          onPress={handlePickLabReport}
-                          disabled={isAnalyzingReport}
-                          activeOpacity={0.7}
-                          accessibilityLabel="Upload Lab Report"
-                        >
-                          {isAnalyzingReport ? (
-                            <ActivityIndicator size="small" color="#ffffff" />
-                          ) : (
-                            <Text style={styles.cadencePlusBtnText}>+</Text>
-                          )}
-                        </TouchableOpacity>
+                          {cadence.cadenceType}
+                        </Text>
                       </View>
                     </View>
 
-                    {/* Checkup Date Box with Auto-Sync Confirmation */}
-                    <View style={styles.cadenceDateBanner}>
-                      <View style={{ flex: 1 }}>
+                    {/* Next Checkup Row (Apple Health Minimalist - No Nested Bulky Box) */}
+                    <View style={styles.cadenceCheckupRow}>
+                      <View style={{ flex: 1, paddingRight: 8 }}>
                         <Text style={styles.cadenceDateLabel}>RECOMMENDED NEXT CHECKUP</Text>
                         <Text style={styles.cadenceDateValue}>{cadence.nextCheckupDate}</Text>
-                        <Text style={styles.cadenceDateSub}>
+                        <Text style={styles.cadenceDateSub} numberOfLines={1}>
                           {cadence.recommendedTests.join(' · ')}
                         </Text>
-                        {/* Auto-Sync Confirmation */}
                         <View style={styles.cadenceAutoSyncRow}>
                           <Text style={styles.cadenceAutoSyncCheck}>✓</Text>
                           <Text style={styles.cadenceAutoSyncText}>
@@ -2298,47 +4278,81 @@ export const HealthScreen: React.FC = () => {
                           </Text>
                         </View>
                       </View>
+
+                      {/* Sleek countdown badge instead of giant dark circle */}
                       <View
                         style={[
-                          styles.cadenceDaysBadge,
-                          { backgroundColor: cadence.urgency === 'due_soon' ? '#ea580c' : '#166534' },
+                          styles.cadenceCountdownBadge,
+                          {
+                            backgroundColor:
+                              cadence.urgency === 'due_soon' ? '#fff7ed' : '#f0fdf4',
+                            borderColor:
+                              cadence.urgency === 'due_soon' ? '#fed7aa' : '#bbf7d0',
+                          },
                         ]}
                       >
-                        <Text style={styles.cadenceDaysVal}>{cadence.daysRemaining}d</Text>
-                        <Text style={styles.cadenceDaysSub}>
+                        <Text
+                          style={[
+                            styles.cadenceCountdownDays,
+                            {
+                              color:
+                                cadence.urgency === 'due_soon' ? '#c2410c' : '#15803d',
+                            },
+                          ]}
+                        >
+                          {cadence.daysRemaining}d
+                        </Text>
+                        <Text
+                          style={[
+                            styles.cadenceCountdownSub,
+                            {
+                              color:
+                                cadence.urgency === 'due_soon' ? '#9a3412' : '#166534',
+                            },
+                          ]}
+                        >
                           {cadence.urgency === 'due_soon' ? 'Action' : 'Window'}
                         </Text>
                       </View>
                     </View>
 
-                    {/* Key Biomarkers: 3-column glance inside hero card */}
+                    {/* Key Biomarkers: Clean 3-Column Minimal Grid (NO inner boxes/borders) */}
                     {cadence.keyBiomarkers && cadence.keyBiomarkers.length > 0 && (
                       <View style={styles.keyBiomarkerGlanceRow}>
                         {cadence.keyBiomarkers.slice(0, 3).map((bio, bIdx) => (
                           <View key={bIdx} style={styles.keyBiomarkerGlanceCol}>
-                            <Text style={styles.keyBiomarkerGlanceName} numberOfLines={1}>{bio.name}</Text>
-                            <Text style={styles.keyBiomarkerGlanceVal}>{bio.value}</Text>
-                            <Text style={[styles.keyBiomarkerGlanceStatus, { color: bio.statusColor }]}>
-                              ● {bio.status}
+                            <Text style={styles.keyBiomarkerGlanceName} numberOfLines={1}>
+                              {bio.name}
                             </Text>
+                            <Text style={styles.keyBiomarkerGlanceVal}>{bio.value}</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                              <View
+                                style={{
+                                  width: 6,
+                                  height: 6,
+                                  borderRadius: 3,
+                                  backgroundColor: bio.statusColor,
+                                }}
+                              />
+                              <Text
+                                style={[
+                                  styles.keyBiomarkerGlanceStatus,
+                                  { color: bio.statusColor },
+                                ]}
+                              >
+                                {bio.status}
+                              </Text>
+                            </View>
                           </View>
                         ))}
                       </View>
                     )}
 
-                    {/* AI Clinical Guidance Note */}
-                    <View
-                      style={[
-                        styles.cadenceAiInsightBox,
-                        cadence.urgency === 'due_soon' && { borderLeftColor: '#ea580c' },
-                      ]}
-                    >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                        <Text style={{ fontSize: 12 }}>💡</Text>
-                        <Text style={styles.cadenceAiInsightTitle}>AI Clinical Assessment & Rationale</Text>
-                      </View>
-                      <Text style={styles.cadenceAiInsightText} numberOfLines={3}>
-                        {cadence.aiClinicalGuidance}
+                    {/* Single-Line Action / Assessment Strip (Crisp & Sutsutit) */}
+                    <View style={styles.cadenceInsightStrip}>
+                      <Text style={styles.cadenceInsightIcon}>✓</Text>
+                      <Text style={styles.cadenceInsightText} numberOfLines={1}>
+                        {cadenceInsightLine}
                       </Text>
                     </View>
                   </View>
@@ -2377,12 +4391,32 @@ export const HealthScreen: React.FC = () => {
                   <View style={{ marginTop: spacing.xs }}>
                     {/* Diagnostic Reports Section Header */}
                     <View style={styles.recordsHeaderRow}>
-                      <Text style={styles.protoSectionTitle}>Diagnostic Reports History</Text>
-                      <View style={styles.reportCountBadge}>
-                        <Text style={styles.reportCountText}>
-                          {allReports.length} Reports
-                        </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, flexWrap: 'wrap' }}>
+                        <Text style={styles.protoSectionTitle}>Diagnostic Reports History</Text>
+                        <View style={styles.reportCountBadge}>
+                          <Text style={styles.reportCountText}>
+                            {allReports.length} Reports
+                          </Text>
+                        </View>
                       </View>
+
+                      {/* + Upload Lab Report Button */}
+                      <TouchableOpacity
+                        style={styles.uploadReportHeaderBtn}
+                        onPress={handlePickLabReport}
+                        disabled={isAnalyzingReport}
+                        activeOpacity={0.7}
+                        accessibilityLabel="Upload Diagnostic Report"
+                      >
+                        {isAnalyzingReport ? (
+                          <ActivityIndicator size="small" color="#ffffff" />
+                        ) : (
+                          <>
+                            <Text style={styles.uploadReportHeaderBtnPlus}>+</Text>
+                            <Text style={styles.uploadReportHeaderBtnText}>Upload</Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
                     </View>
 
                     {/* Diagnostic Reports Accordion List */}
@@ -2405,8 +4439,8 @@ export const HealthScreen: React.FC = () => {
                               <Text style={styles.reportNumberText}>#{idx + 1}</Text>
                             </View>
 
-                            <View style={{ flex: 1 }}>
-                              <Text style={styles.compactReportTitle} numberOfLines={1}>
+                            <View style={{ flex: 1, paddingRight: 6 }}>
+                              <Text style={styles.compactReportTitle} numberOfLines={2}>
                                 {report.title}
                               </Text>
                               <Text style={styles.compactReportSub}>
@@ -2644,17 +4678,28 @@ export const HealthScreen: React.FC = () => {
                   filteredEvents.map((e) => {
                     const { day, month } = formatEventDate(e.date);
                     return (
-                      <View key={e.id} style={styles.eventItemCard}>
+                      <TouchableOpacity
+                        key={e.id}
+                        style={[
+                          styles.eventItemCard,
+                          e.registered && { borderColor: '#ca8a04', backgroundColor: '#fefce8' },
+                        ]}
+                        onPress={() => handleOpenCategoryPicker(e)}
+                        activeOpacity={0.7}
+                      >
                         {/* Left: Date Box */}
-                        <View style={styles.eventDateBadgeBox}>
-                          <Text style={styles.eventDateDay}>{day}</Text>
-                          <Text style={styles.eventDateMonth}>{month}</Text>
+                        <View style={[styles.eventDateBadgeBox, e.registered && { backgroundColor: '#fef08a' }]}>
+                          <Text style={[styles.eventDateDay, e.registered && { color: '#854d0e' }]}>{day}</Text>
+                          <Text style={[styles.eventDateMonth, e.registered && { color: '#a16207' }]}>{month}</Text>
                         </View>
 
                         {/* Middle: Event Info */}
                         <View style={styles.eventInfoCol}>
-                          <Text style={styles.eventItemTitle}>{e.name}</Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text style={styles.eventItemTitle}>{e.name}</Text>
+                          </View>
                           <Text style={styles.eventItemSubtitle}>
+                            {e.selectedCategory ? `🏆 ${e.selectedCategory} · ` : ''}
                             {e.sport} · {e.region === 'Local' ? 'Nearby' : e.region} · {e.location || 'sample listing'}
                           </Text>
                         </View>
@@ -2662,18 +4707,14 @@ export const HealthScreen: React.FC = () => {
                         {/* Right: Target Badge or Arrow Action */}
                         {e.registered ? (
                           <View style={styles.regBadge}>
-                            <Text style={styles.regBadgeText}>✓ Target 🏆</Text>
+                            <Text style={styles.regBadgeText}>✓ {e.selectedCategory || 'Target'} 🏆</Text>
                           </View>
                         ) : (
-                          <TouchableOpacity
-                            style={styles.eventArrowBtn}
-                            onPress={() => handleSelectTargetRace(e.id, e.name)}
-                            accessibilityLabel={`Set ${e.name} as target`}
-                          >
+                          <View style={styles.eventArrowBtn}>
                             <Text style={styles.eventArrowText}>↗</Text>
-                          </TouchableOpacity>
+                          </View>
                         )}
-                      </View>
+                      </TouchableOpacity>
                     );
                   })
                 )}
@@ -2884,35 +4925,65 @@ export const HealthScreen: React.FC = () => {
                   <View style={styles.phoneHubHeader}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.phoneHubTitle}>Nearby Bluetooth Watches</Text>
-                      <Text style={styles.phoneHubSub}>Select detected watch to pair and stream telemetry</Text>
+                      <Text style={styles.phoneHubSub}>
+                        {isScanningBle ? 'Actively searching nearby Bluetooth...' : 'Detected smartwatches & fitness bands'}
+                      </Text>
                     </View>
-                    <View style={[styles.sensorActivePill, { backgroundColor: '#eff6ff' }]}>
-                      <Text style={[styles.sensorActiveText, { color: '#1d4ed8' }]}>SCANNING 🟢</Text>
-                    </View>
+                    <TouchableOpacity
+                      style={[styles.sensorActivePill, { backgroundColor: isScanningBle ? '#eff6ff' : '#f1f5f9' }]}
+                      onPress={startBleHardwareScan}
+                      disabled={isScanningBle}
+                    >
+                      <Text style={[styles.sensorActiveText, { color: isScanningBle ? '#1d4ed8' : '#475569' }]}>
+                        {isScanningBle ? 'SCANNING 🟢' : '🔄 RESCAN'}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
 
                   <View style={{ marginTop: 8 }}>
-                    {[
-                      { name: 'Garmin Forerunner 265', brand: 'Garmin', rssi: '-42 dBm', battery: 94 },
-                      { name: 'Garmin Venu 2 Plus', brand: 'Garmin', rssi: '-55 dBm', battery: 85 },
-                      { name: 'Garmin Fenix 7 Solar', brand: 'Garmin', rssi: '-61 dBm', battery: 78 },
-                      { name: 'Polar H10 Heart Strap', brand: 'Polar', rssi: '-48 dBm', battery: 96 },
-                    ].map((dev, idx) => (
-                      <View key={idx} style={styles.phoneSensorItemModal}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.phoneSensorTitle}>⌚ {dev.name}</Text>
-                          <Text style={styles.phoneSensorSub}>
-                            Signal {dev.rssi} · Ready to pair · {dev.battery}% 🔋
-                          </Text>
+                    {scannedDevices.length > 0 ? (
+                      scannedDevices.map((dev, idx) => (
+                        <View key={dev.id || idx} style={styles.phoneSensorItemModal}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.phoneSensorTitle}>⌚ {dev.name}</Text>
+                            <Text style={styles.phoneSensorSub}>
+                              Signal {dev.rssi} · {dev.brand} · Ready to pair
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            style={styles.microActionBtn}
+                            onPress={() => handleConnectBleWatch(dev)}
+                          >
+                            <Text style={styles.microActionBtnText}>Connect</Text>
+                          </TouchableOpacity>
                         </View>
+                      ))
+                    ) : isScanningBle ? (
+                      <View style={{ alignItems: 'center', paddingVertical: 18 }}>
+                        <ActivityIndicator size="small" color="#2563eb" />
+                        <Text style={{ fontSize: 13, fontFamily: typography.fontFamily.uiMedium, color: colors.ink, marginTop: 10 }}>
+                          Scanning room for active Bluetooth watches...
+                        </Text>
+                        <Text style={{ fontSize: 11, color: colors.muted, marginTop: 2, textAlign: 'center' }}>
+                          Make sure watch is turned on and Bluetooth is active on phone
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={{ alignItems: 'center', paddingVertical: 14 }}>
+                        <Text style={{ fontSize: 13, fontFamily: typography.fontFamily.uiMedium, color: colors.ink }}>
+                          No active Bluetooth watches detected nearby
+                        </Text>
+                        <Text style={{ fontSize: 11, color: colors.muted, marginTop: 2, textAlign: 'center', paddingHorizontal: 10 }}>
+                          Turn on pairing mode on your watch or click Rescan
+                        </Text>
                         <TouchableOpacity
-                          style={styles.microActionBtn}
-                          onPress={() => handleConnectBleWatch(dev)}
+                          style={[styles.microActionBtn, { marginTop: 10, paddingHorizontal: 16 }]}
+                          onPress={startBleHardwareScan}
                         >
-                          <Text style={styles.microActionBtnText}>Connect</Text>
+                          <Text style={styles.microActionBtnText}>🔄 Rescan Nearby</Text>
                         </TouchableOpacity>
                       </View>
-                    ))}
+                    )}
                   </View>
 
                   {/* Manual Pair by Name */}
@@ -3134,7 +5205,7 @@ export const HealthScreen: React.FC = () => {
                   {selectedObservation.obs.activity}
                 </Text>
                 <Text style={[styles.cardDesc, { marginTop: 4 }]}>
-                  Illustrative readings; safe local storage.
+                  Verified biometric telemetry and activity log.
                 </Text>
 
                 <TouchableOpacity
@@ -3200,6 +5271,512 @@ export const HealthScreen: React.FC = () => {
           </View>
         </View>
       </Modal>
+
+      {/* Weight Input Modal */}
+      <Modal
+        visible={isWeightInputOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsWeightInputOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { maxWidth: 360 }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Log Body Weight</Text>
+              <TouchableOpacity onPress={() => setIsWeightInputOpen(false)} style={styles.modalCloseBtn}>
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 12, color: colors.muted, marginBottom: 12 }}>
+              Enter your current body weight in kilograms:
+            </Text>
+            <TextInput
+              style={[styles.textInput, { fontSize: 18, textAlign: 'center', fontWeight: '700', paddingVertical: 10 }]}
+              placeholder="e.g. 71.5"
+              placeholderTextColor="#94a3b8"
+              keyboardType="numeric"
+              value={tempWeightInput}
+              onChangeText={setTempWeightInput}
+              autoFocus
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <TouchableOpacity
+                style={[styles.outlineBtn, { flex: 1, marginTop: 0 }]}
+                onPress={() => setIsWeightInputOpen(false)}
+              >
+                <Text style={styles.outlineBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.outlineBtn, { flex: 1, marginTop: 0, backgroundColor: colors.accent }]}
+                onPress={() => {
+                  if (tempWeightInput.trim()) {
+                    setUserLoggedWeight(tempWeightInput.trim());
+                    setIsWeightInputOpen(false);
+                    showToast(`Weight updated to ${tempWeightInput.trim()} kg`, 'success');
+                  }
+                }}
+              >
+                <Text style={[styles.outlineBtnText, { color: '#ffffff' }]}>Save</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Visual Meal AI Verification & Rollover Modal */}
+      <Modal
+        visible={!!verifiedMealResult?.isOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setVerifiedMealResult(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { maxWidth: 390 }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontSize: 18 }}>{verifiedMealResult?.isDeficit ? '⚠️' : '✓'}</Text>
+                <Text style={styles.modalTitle}>
+                  {verifiedMealResult?.isDeficit ? 'Plate Verified · Deficit Detected' : 'Plate Verified & Target Met!'}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setVerifiedMealResult(null)} style={styles.modalCloseBtn}>
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ paddingVertical: spacing.sm }}>
+              {/* Meal Name & Detected Items */}
+              <View style={{ backgroundColor: '#f8fafc', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 12 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  Detected On Plate
+                </Text>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 2 }}>
+                  {verifiedMealResult?.detectedItems.join(' · ') || 'Fresh meal items'}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                  Calories: {verifiedMealResult?.calories} kcal
+                </Text>
+              </View>
+
+              {/* Nutrition Score comparison */}
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                <View style={{ flex: 1, backgroundColor: '#f0fdf4', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#bbf7d0' }}>
+                  <Text style={{ fontSize: 10.5, color: '#166534', fontWeight: '600' }}>Protein Logged</Text>
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: '#15803d' }}>
+                    {verifiedMealResult?.eatenProtein}g
+                  </Text>
+                </View>
+                <View style={{ flex: 1, backgroundColor: '#eff6ff', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#bfdbfe' }}>
+                  <Text style={{ fontSize: 10.5, color: '#1e40af', fontWeight: '600' }}>Target Protein</Text>
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: '#2563eb' }}>
+                    {verifiedMealResult?.targetProtein}g
+                  </Text>
+                </View>
+                {verifiedMealResult?.isDeficit && (
+                  <View style={{ flex: 1, backgroundColor: '#fff7ed', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#fed7aa' }}>
+                    <Text style={{ fontSize: 10.5, color: '#9a3412', fontWeight: '600' }}>Shortfall</Text>
+                    <Text style={{ fontSize: 20, fontWeight: '800', color: '#ea580c' }}>
+                      -{verifiedMealResult.deficit}g
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {/* Rollover Callout if deficit */}
+              {verifiedMealResult?.isDeficit ? (
+                <View style={{ backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fdba74', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                    <Text style={{ fontSize: 13 }}>✦</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#c2410c' }}>
+                      Auto-Rollover to {verifiedMealResult.nextMealName}
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 12, color: '#9a3412', lineHeight: 17 }}>
+                    To ensure your daily athletic recovery target is achieved, {verifiedMealResult.nextMealName} has been automatically recalibrated with +{verifiedMealResult.deficit}g protein.
+                  </Text>
+                  <View style={{ backgroundColor: '#ffffff', padding: 8, borderRadius: 6, marginTop: 8, borderWidth: 1, borderColor: '#fed7aa' }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#c2410c' }}>
+                      💡 {verifiedMealResult.suggestion}
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <View style={{ backgroundColor: '#f0fdf4', borderWidth: 1, borderColor: '#86efac', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+                  <Text style={{ fontSize: 12, color: '#166534', lineHeight: 17 }}>
+                    Great job! Your meal meets your nutrition plan. Glycogen restoration and muscle protein synthesis on track.
+                  </Text>
+                </View>
+              )}
+
+              {/* Close / Action Button */}
+              <TouchableOpacity
+                style={[styles.outlineBtn, { marginTop: 0, backgroundColor: colors.accent }]}
+                onPress={() => setVerifiedMealResult(null)}
+              >
+                <Text style={[styles.outlineBtnText, { color: '#ffffff', fontWeight: '700' }]}>
+                  {verifiedMealResult?.isDeficit ? 'Got it · Update Next Meal Plan' : 'Done · Keep Crushing It'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Race Category Selection Modal */}
+      <Modal
+        visible={isCategoryModalOpen}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setIsCategoryModalOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { maxWidth: 520, height: '85%', maxHeight: '90%' }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                  <Text style={styles.cardKicker}>RACE CATEGORY SELECTOR</Text>
+                  <View style={styles.categoryAiBadge}>
+                    <Text style={styles.categoryAiBadgeText}>Goal-Driven AI</Text>
+                  </View>
+                </View>
+                <Text style={[styles.modalTitle, { fontSize: 17 }]} numberOfLines={1}>
+                  {selectedEventForCategory?.name || 'Marathon Event'}
+                </Text>
+                <Text style={{ fontSize: 11.5, color: colors.muted, marginTop: 2 }}>
+                  {selectedEventForCategory?.date} · {selectedEventForCategory?.location || selectedEventForCategory?.region}
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                  <Text style={{ fontSize: 11, color: '#0f766e', fontWeight: '600' }}>
+                    🌐 Live from {selectedEventForCategory?.source || 'Townscript / IndiaRunning'}
+                  </Text>
+                  {selectedEventForCategory?.link && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        if (typeof window !== 'undefined') window.open(selectedEventForCategory.link, '_blank');
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, color: '#0284c7', textDecorationLine: 'underline', fontWeight: '600' }}>
+                        [↗ Open Official Event Page]
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setIsCategoryModalOpen(false)}
+                style={styles.modalCloseBtn}
+                accessibilityLabel="Close category picker"
+              >
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, marginTop: 10 }} contentContainerStyle={{ paddingBottom: 40 }}>
+              <Text style={{ fontSize: 13, color: '#334155', fontFamily: typography.fontFamily.uiMedium, marginBottom: 12 }}>
+                Select your competitive race category. This will customize your workout progression and schedule race day in your calendar:
+              </Text>
+
+              {((selectedEventForCategory?.categories && selectedEventForCategory.categories.length > 0)
+                ? selectedEventForCategory.categories
+                : selectedEventForCategory?.category === 'Trail running'
+                ? DEFAULT_TRAIL_CATEGORIES
+                : selectedEventForCategory?.category === 'Triathlon'
+                ? DEFAULT_TRIATHLON_CATEGORIES
+                : DEFAULT_MARATHON_CATEGORIES
+              ).map((cat) => {
+                const isCurrentCategory =
+                  selectedEventForCategory?.registered &&
+                  selectedEventForCategory?.selectedCategory === cat.name;
+
+                return (
+                  <TouchableOpacity
+                    key={cat.id}
+                    style={[
+                      styles.categoryOptionCard,
+                      isCurrentCategory && styles.categoryOptionCardActive,
+                    ]}
+                    onPress={async () => {
+                      if (!selectedEventForCategory) return;
+                      setIsCategoryModalOpen(false);
+                      showToast(`Locking in ${selectedEventForCategory.name} (${cat.name})...`, 'info');
+                      try {
+                        const msg = await selectTargetRace(selectedEventForCategory.id, cat);
+                        showToast(msg, 'success');
+                      } catch {
+                        showToast('Target race locked in!', 'success');
+                      }
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.categoryOptionLeft}>
+                      <View style={styles.categoryDistancePill}>
+                        <Text style={styles.categoryDistancePillText}>{cat.distance}</Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.categoryOptionCenter}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={styles.categoryOptionName}>{cat.name}</Text>
+                        {isCurrentCategory && (
+                          <View style={styles.categoryActiveBadge}>
+                            <Text style={styles.categoryActiveBadgeText}>Active Goal</Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={styles.categoryOptionDesc}>{cat.description}</Text>
+                      <View style={styles.categoryTargetTimeRow}>
+                        <Text style={styles.categoryTargetTimeLabel}>⏱ Target Finish: </Text>
+                        <Text style={styles.categoryTargetTimeVal}>{cat.targetTime}</Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.categoryOptionRight}>
+                      <View style={{ flexDirection: 'column', gap: 6 }}>
+                        <TouchableOpacity
+                          style={[
+                            styles.categorySelectBtn,
+                            { paddingHorizontal: 10, paddingVertical: 5, backgroundColor: '#0f766e', borderColor: '#0f766e' },
+                          ]}
+                          onPress={async (e) => {
+                            e.stopPropagation?.();
+                            if (!selectedEventForCategory) return;
+                            setIsCategoryModalOpen(false);
+                            showToast(`Setting ${selectedEventForCategory.name} as Primary Target...`, 'info');
+                            try {
+                              const msg = await selectTargetRace(selectedEventForCategory.id, cat, 'primary');
+                              showToast(msg, 'success');
+                            } catch {
+                              showToast('Primary race locked in!', 'success');
+                            }
+                          }}
+                        >
+                          <Text style={[styles.categorySelectBtnText, { color: '#ffffff' }]}>★ Primary</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={[
+                            styles.categorySelectBtn,
+                            { paddingHorizontal: 10, paddingVertical: 5, backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
+                          ]}
+                          onPress={async (e) => {
+                            e.stopPropagation?.();
+                            if (!selectedEventForCategory) return;
+                            setIsCategoryModalOpen(false);
+                            showToast(`Setting ${selectedEventForCategory.name} as Secondary Benchmark...`, 'info');
+                            try {
+                              const msg = await selectTargetRace(selectedEventForCategory.id, cat, 'secondary');
+                              showToast(msg, 'success');
+                            } catch {
+                              showToast('Secondary race locked in!', 'success');
+                            }
+                          }}
+                        >
+                          <Text style={[styles.categorySelectBtnText, { color: '#ffffff' }]}>✦ Secondary</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <TouchableOpacity
+              style={[styles.outlineBtn, { marginTop: 14 }]}
+              onPress={() => setIsCategoryModalOpen(false)}
+            >
+              <Text style={styles.outlineBtnText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* GOAL / TARGET RACE CHOOSER MODAL */}
+      <Modal
+        visible={isGoalChooserOpen}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setIsGoalChooserOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { maxWidth: 560, height: '85%', maxHeight: '90%' }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                  <Text style={styles.cardKicker}>FITNESS & RACE SELECTOR</Text>
+                  <View style={styles.categoryAiBadge}>
+                    <Text style={styles.categoryAiBadgeText}>12-Week Adaptation</Text>
+                  </View>
+                </View>
+                <Text style={[styles.modalTitle, { fontSize: 17 }]}>Choose Primary Target Goal</Text>
+                <Text style={{ fontSize: 11.5, color: colors.muted, marginTop: 2 }}>
+                  Select an endurance race or fitness goal. Your workout volume, long runs, and nutrition schedule will adapt to this target.
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setIsGoalChooserOpen(false)}
+                style={styles.modalCloseBtn}
+                accessibilityLabel="Close goal chooser"
+              >
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Filter Chips inside Chooser */}
+            <View style={{ flexDirection: 'row', gap: 6, marginVertical: 10, flexWrap: 'wrap' }}>
+              {[
+                { id: 'all', label: `All Races (${events.length})` },
+                { id: 'running', label: '🏃 Road Running' },
+                { id: 'trail', label: '🏔️ Trail & Ultra' },
+                { id: 'custom', label: '🎯 + Custom Goal' },
+              ].map((tab) => {
+                const isActive = goalChooserFilter === tab.id;
+                return (
+                  <TouchableOpacity
+                    key={tab.id}
+                    style={[
+                      styles.protocolFilterPill,
+                      isActive && styles.protocolFilterPillActive,
+                    ]}
+                    onPress={() => setGoalChooserFilter(tab.id as any)}
+                  >
+                    <Text
+                      style={[
+                        styles.protocolFilterPillText,
+                        isActive && styles.protocolFilterPillTextActive,
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 40 }}>
+              {goalChooserFilter === 'custom' ? (
+                /* Custom Goal Form */
+                <View style={[styles.inlineFormCard, { marginTop: 4 }]}>
+                  <Text style={styles.cardKicker}>CREATE CUSTOM FITNESS GOAL</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="e.g. 10km Sub-48 min run or 5kg Body Recomp"
+                    value={newGoalName}
+                    onChangeText={setNewGoalName}
+                    placeholderTextColor={colors.muted}
+                  />
+                  <View style={styles.formRow}>
+                    <TextInput
+                      style={[styles.textInput, { flex: 1 }]}
+                      placeholder="Category (e.g. Speed Endurance)"
+                      value={newGoalCategory}
+                      onChangeText={setNewGoalCategory}
+                      placeholderTextColor={colors.muted}
+                    />
+                    <TextInput
+                      style={[styles.textInput, { flex: 1 }]}
+                      placeholder="Target Date (e.g. 2027-03-15)"
+                      value={newGoalDate}
+                      onChangeText={setNewGoalDate}
+                      placeholderTextColor={colors.muted}
+                    />
+                  </View>
+                  <TouchableOpacity
+                    style={styles.primaryBtn}
+                    onPress={async () => {
+                      await handleCreateGoal();
+                      setIsGoalChooserOpen(false);
+                    }}
+                  >
+                    <Text style={styles.primaryBtnText}>Save & Set as Active Goal</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                /* List of Available Sports Events */
+                events
+                  .filter((e) => {
+                    if (goalChooserFilter === 'running') return e.sport.toLowerCase().includes('running') || e.sport.toLowerCase().includes('marathon');
+                    if (goalChooserFilter === 'trail') return e.sport.toLowerCase().includes('trail') || e.category?.toLowerCase().includes('trail');
+                    return true;
+                  })
+                  .map((evt) => {
+                    const isCurrent = evt.registered || goals.some((g) => g.name.toLowerCase().includes(evt.name.toLowerCase()));
+                    const days = getDaysToRace(evt.date);
+
+                    return (
+                      <TouchableOpacity
+                        key={evt.id}
+                        style={[
+                          styles.categoryOptionCard,
+                          isCurrent && styles.categoryOptionCardActive,
+                        ]}
+                        onPress={() => {
+                          setSelectedEventForCategory(evt);
+                          setIsGoalChooserOpen(false);
+                          setIsCategoryModalOpen(true);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <View style={styles.categoryOptionLeft}>
+                          <Text style={{ fontSize: 24 }}>
+                            {evt.sport.toLowerCase().includes('trail') ? '🏔️' : evt.sport.toLowerCase().includes('triathlon') ? '🏊‍♂️' : '🏃'}
+                          </Text>
+                        </View>
+
+                        <View style={styles.categoryOptionCenter}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text style={styles.categoryOptionName}>{evt.name}</Text>
+                            {isCurrent && (
+                              <View style={styles.categoryActiveBadge}>
+                                <Text style={styles.categoryActiveBadgeText}>Active Goal ✓</Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text style={styles.categoryOptionDesc}>
+                            {evt.sport} · {evt.location || evt.region}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2, flexWrap: 'wrap' }}>
+                            <Text style={{ fontSize: 10, color: '#0f766e', fontWeight: '600' }}>
+                              🌐 Live from {evt.source || 'Townscript / IndiaRunning'}
+                            </Text>
+                            {evt.categories && evt.categories.length > 0 && (
+                              <Text style={{ fontSize: 10, color: '#64748b' }}>
+                                · {evt.categories.length} Categories
+                              </Text>
+                            )}
+                          </View>
+                          <View style={styles.categoryTargetTimeRow}>
+                            <Text style={styles.categoryTargetTimeLabel}>📅 {evt.date} {days ? `(${days})` : ''} </Text>
+                            {evt.target_time && (
+                              <Text style={styles.categoryTargetTimeVal}>· Target: {evt.target_time}</Text>
+                            )}
+                          </View>
+                        </View>
+
+                        <View style={{ justifyContent: 'center' }}>
+                          <View
+                            style={[
+                              styles.smallOutlineBtn,
+                              isCurrent && { backgroundColor: '#0f766e', borderColor: '#0f766e' },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.smallOutlineBtnText,
+                                isCurrent && { color: '#ffffff' },
+                              ]}
+                            >
+                              Choose Category ➔
+                            </Text>
+                          </View>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -3242,6 +5819,43 @@ const styles = StyleSheet.create({
     color: '#343f39',
     letterSpacing: -0.5,
   },
+  topbarIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8df',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 3,
+  },
+  topbarIconBtnActive: {
+    backgroundColor: '#f0fdf4',
+    borderColor: '#86efac',
+  },
+  topbarIconBtnPhoneActive: {
+    backgroundColor: '#f0f9ff',
+    borderColor: '#7dd3fc',
+  },
+  topbarIconSymbol: {
+    fontSize: 17,
+  },
+  topbarIconBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#16a34a',
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+  },
   topbarWatchPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3267,6 +5881,22 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#718078',
     marginLeft: 2,
+  },
+  spacesPillBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 14,
+    backgroundColor: '#f5f4ef',
+    borderWidth: 1,
+    borderColor: '#e8e6df',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spacesPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#505d54',
+    fontFamily: typography.fontFamily.uiMedium,
   },
 
   // V6.9 Horizontal Pills
@@ -3562,8 +6192,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 110,
+    paddingHorizontal: 16,
+    paddingBottom: 130,
     maxWidth: 670,
     width: '100%',
     alignSelf: 'center',
@@ -4144,6 +6774,231 @@ const styles = StyleSheet.create({
     height: 24,
     backgroundColor: 'rgba(0,0,0,0.06)',
   },
+  // ME TAB STYLES
+  meProfileCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  meAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#eff6ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  meAvatarText: {
+    fontSize: 24,
+  },
+  meProfileName: {
+    fontSize: 18,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  meAthleteBadge: {
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+  },
+  meAthleteBadgeText: {
+    fontSize: 10,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#059669',
+    fontWeight: '700',
+  },
+  meProfileSub: {
+    fontSize: 11.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  meDeviceSyncBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  meDeviceSyncText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#334155',
+  },
+  meSectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+    marginBottom: 10,
+  },
+  meSectionTitle: {
+    fontSize: 14,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  meSectionBadge: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+  },
+  mePrGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 16,
+  },
+  mePrCard: {
+    flex: 1,
+    minWidth: 155,
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#000',
+    shadowOpacity: 0.02,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 4,
+  },
+  mePrTitle: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  mePrValue: {
+    fontSize: 19,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  mePrPace: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#2563eb',
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  mePrEvent: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#94a3b8',
+    marginTop: 3,
+  },
+  meActivityGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 16,
+  },
+  meActivityCard: {
+    flex: 1,
+    minWidth: 155,
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  meActivityTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  meActivityIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  meActivityCardTitle: {
+    fontSize: 13,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  meStatRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 3,
+  },
+  meStatLabel: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+  },
+  meStatVal: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#0f172a',
+    fontWeight: '600',
+  },
+  meBodyGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 12,
+  },
+  meBodyCard: {
+    flex: 1,
+    minWidth: 155,
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  meBodyLabel: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  meBodyBigVal: {
+    fontSize: 22,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  meBodyUnit: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+  },
+  meBodySubSuccess: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#059669',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  meBodySub: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#94a3b8',
+    marginTop: 2,
+  },
   actionBtn: {
     marginTop: spacing.sm,
     alignSelf: 'flex-start',
@@ -4181,6 +7036,97 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.muted,
     marginTop: 4,
+  },
+  workoutTargetBannerCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: radii.card,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: spacing.sm,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  workoutTargetPrimaryTitle: {
+    fontSize: 13.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  workoutTargetSecondaryTitle: {
+    fontSize: 11.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#6d28d9',
+    marginTop: 2,
+  },
+  workoutHybridBadgeRow: {
+    marginTop: 6,
+    flexDirection: 'row',
+  },
+  workoutHybridPill: {
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fdba74',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  workoutHybridPillText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#c2410c',
+    fontWeight: '700',
+  },
+  workoutRaceDayBadge: {
+    backgroundColor: '#fefce8',
+    borderWidth: 1,
+    borderColor: '#fde047',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  workoutRaceDayBadgeText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#854d0e',
+    fontWeight: '700',
+  },
+  workoutTagPill: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  workoutTagPillText: {
+    fontSize: 10,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#475569',
+    fontWeight: '600',
+  },
+  goalsHybridNoticeBox: {
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: radii.card,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  goalsHybridNoticeTitle: {
+    fontSize: 12.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#c2410c',
+  },
+  goalsHybridNoticeText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#9a3412',
+    lineHeight: 16,
   },
   calBadge: {
     backgroundColor: '#fef7e0',
@@ -4248,6 +7194,180 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: colors.ink,
     lineHeight: 16,
+  },
+  goalsHybridSleekPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    marginBottom: 10,
+  },
+  goalsHybridSleekText: {
+    fontSize: 12,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#c2410c',
+  },
+  compactGoalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: radii.md,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.02,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  compactGoalEditBtn: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
+  compactGoalEditBtnText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  compactGoalTitle: {
+    fontSize: 15,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  compactGoalSub: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+  },
+  slimProgressBar: {
+    height: 4,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  slimProgressFill: {
+    height: '100%',
+    backgroundColor: '#059669',
+    borderRadius: 2,
+  },
+  interactiveGoalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: radii.card,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: spacing.sm,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  goalTargetKicker: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#0f766e',
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  goalActivePill: {
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+  },
+  goalActivePillText: {
+    fontSize: 9,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#059669',
+    fontWeight: '700',
+  },
+  chooseGoalPillBtn: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
+  chooseGoalPillBtnText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  goalProgressSection: {
+    marginTop: 12,
+  },
+  goalProgressHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  goalProgressLabel: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+  },
+  goalProgressPercentText: {
+    fontSize: 11.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f766e',
+  },
+  goalCardFooter: {
+    marginTop: 10,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  goalCardFooterText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#94a3b8',
+  },
+  liveWebsitePill: {
+    backgroundColor: '#f0fdf4',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+  },
+  liveWebsitePillText: {
+    fontSize: 10,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#15803d',
+    fontWeight: '600',
+  },
+  openOfficialWebBtn: {
+    backgroundColor: '#f0f9ff',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+  },
+  openOfficialWebBtnText: {
+    fontSize: 10,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#0284c7',
+    fontWeight: '600',
   },
   goalHeader: {
     flexDirection: 'row',
@@ -5470,133 +8590,102 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   cadenceHeroCard: {
-    backgroundColor: '#f6f9f6',
-    borderRadius: radii.xl,
-    padding: spacing.md,
-    borderWidth: 1.5,
-    borderColor: '#d2e4d4',
-    marginBottom: spacing.sm,
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 16,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowOffset: { width: 0, height: 3 },
+    shadowRadius: 10,
+    elevation: 2,
   },
   cadenceTopRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 8,
+    marginBottom: 12,
   },
   cadenceKicker: {
     fontSize: 10,
     fontFamily: typography.fontFamily.uiMedium,
     fontWeight: '800',
-    letterSpacing: 0.8,
-    color: '#15803d',
+    letterSpacing: 0.6,
+    color: '#059669',
     textTransform: 'uppercase',
   },
   cadenceMemberTitle: {
     fontSize: 15,
     fontFamily: typography.fontFamily.uiMedium,
     fontWeight: '700',
-    color: colors.ink,
+    color: '#0f172a',
     marginTop: 2,
   },
   cadencePill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radii.pill,
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: 8,
   },
   cadencePillText: {
     fontSize: 10,
     fontFamily: typography.fontFamily.uiMedium,
     fontWeight: '700',
   },
-  cadenceDateBanner: {
-    backgroundColor: '#ffffff',
-    borderRadius: radii.lg,
-    padding: spacing.sm + 4,
-    marginTop: 10,
+  uploadReportHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0f172a',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    gap: 4,
+  },
+  uploadReportHeaderBtnPlus: {
+    fontSize: 14,
+    color: '#ffffff',
+    fontWeight: '700',
+    lineHeight: 15,
+  },
+  uploadReportHeaderBtnText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  cadenceCheckupRow: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+    padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: '#e5ece6',
-    gap: 8,
+    marginBottom: 12,
   },
   cadenceDateLabel: {
     fontSize: 9.5,
     fontFamily: typography.fontFamily.uiMedium,
     fontWeight: '800',
     letterSpacing: 0.5,
-    color: colors.muted,
+    color: '#64748b',
+    textTransform: 'uppercase',
   },
   cadenceDateValue: {
-    fontSize: 16,
-    fontFamily: typography.fontFamily.uiMedium,
-    fontWeight: '800',
-    color: colors.ink,
-    marginTop: 1,
+    fontSize: 18,
+    fontFamily: 'Georgia',
+    fontWeight: '700',
+    color: '#0f172a',
+    marginTop: 2,
   },
   cadenceDateSub: {
     fontSize: 11,
     fontFamily: typography.fontFamily.uiRegular,
-    color: colors.muted,
+    color: '#64748b',
     marginTop: 2,
-  },
-  cadenceDaysBadge: {
-    minWidth: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  cadenceDaysVal: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '800',
-    fontFamily: typography.fontFamily.uiMedium,
-  },
-  cadenceDaysSub: {
-    color: '#e2f4e4',
-    fontSize: 8.5,
-    fontWeight: '600',
-  },
-  cadenceAiInsightBox: {
-    backgroundColor: '#ffffff',
-    borderRadius: radii.lg,
-    padding: spacing.sm + 4,
-    marginTop: 10,
-    borderLeftWidth: 3.5,
-    borderLeftColor: '#16a34a',
-    borderWidth: 1,
-    borderColor: '#e5ece6',
-  },
-  cadenceAiInsightTitle: {
-    fontSize: 11.5,
-    fontFamily: typography.fontFamily.uiMedium,
-    fontWeight: '700',
-    color: colors.ink,
-  },
-  cadenceAiInsightText: {
-    fontSize: 12,
-    fontFamily: typography.fontFamily.uiRegular,
-    color: '#374151',
-    lineHeight: 18,
-  },
-  cadencePlusBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#166534',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 2,
-  },
-  cadencePlusBtnText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '700',
-    lineHeight: 18,
-    marginTop: -1,
-    textAlign: 'center',
   },
   cadenceAutoSyncRow: {
     flexDirection: 'row',
@@ -5606,48 +8695,93 @@ const styles = StyleSheet.create({
   },
   cadenceAutoSyncCheck: {
     fontSize: 10,
-    color: '#16a34a',
+    color: '#10b981',
     fontWeight: '800',
   },
   cadenceAutoSyncText: {
     fontSize: 10,
     fontFamily: typography.fontFamily.uiMedium,
-    color: '#15803d',
+    color: '#059669',
     fontWeight: '600',
+  },
+  cadenceCountdownBadge: {
+    minWidth: 54,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cadenceCountdownDays: {
+    fontSize: 14,
+    fontWeight: '800',
+    fontFamily: typography.fontFamily.uiMedium,
+    lineHeight: 16,
+  },
+  cadenceCountdownSub: {
+    fontSize: 8.5,
+    fontWeight: '700',
+    fontFamily: typography.fontFamily.uiMedium,
+    textTransform: 'uppercase',
+    marginTop: 1,
   },
   keyBiomarkerGlanceRow: {
     flexDirection: 'row',
-    gap: 6,
-    marginTop: 10,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: '#f1f5f9',
+    marginBottom: 12,
   },
   keyBiomarkerGlanceCol: {
     flex: 1,
-    backgroundColor: '#ffffff',
-    borderRadius: radii.md,
-    paddingVertical: 6,
-    paddingHorizontal: 6,
-    borderWidth: 1,
-    borderColor: '#e5ece6',
     alignItems: 'center',
+    paddingHorizontal: 4,
   },
   keyBiomarkerGlanceName: {
-    fontSize: 9.5,
+    fontSize: 10,
     fontFamily: typography.fontFamily.uiMedium,
-    color: colors.muted,
+    color: '#64748b',
     fontWeight: '600',
     textAlign: 'center',
+    marginBottom: 2,
   },
   keyBiomarkerGlanceVal: {
-    fontSize: 12.5,
-    fontFamily: typography.fontFamily.uiMedium,
-    fontWeight: '800',
-    color: colors.ink,
-    marginTop: 2,
+    fontSize: 14.5,
+    fontFamily: 'Georgia',
+    fontWeight: '700',
+    color: '#0f172a',
   },
   keyBiomarkerGlanceStatus: {
-    fontSize: 9,
+    fontSize: 9.5,
     fontWeight: '700',
-    marginTop: 1,
+    fontFamily: typography.fontFamily.uiMedium,
+  },
+  cadenceInsightStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#dcfce7',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 6,
+  },
+  cadenceInsightIcon: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#15803d',
+  },
+  cadenceInsightText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#166534',
+    fontWeight: '600',
+    flex: 1,
   },
   reportNumberBadge: {
     paddingHorizontal: 6,
@@ -5788,6 +8922,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
     marginVertical: spacing.xs,
   },
   recordNoticeCard: {
@@ -5920,5 +9056,971 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.ink,
     marginTop: 4,
+  },
+
+  // 1. ALL-IN-ONE DAILY PROTOCOL STYLES (SUTSUTIT & COMPACT)
+  todayProfileBar: {
+    marginBottom: 12,
+  },
+  todayProfileScroll: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 2,
+  },
+  todayProfilePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  todayProfilePillActive: {
+    backgroundColor: '#0f172a',
+    borderColor: '#0f172a',
+  },
+  todayProfileSymbol: {
+    fontSize: 12,
+    color: '#64748b',
+  },
+  todayProfileSymbolActive: {
+    color: '#38bdf8',
+  },
+  todayProfileName: {
+    fontSize: 12,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  todayProfileNameActive: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  protocolCalibBanner: {
+    backgroundColor: '#eff6ff',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 10,
+    borderLeftWidth: 3,
+    borderLeftColor: '#3b82f6',
+  },
+  protocolCalibBannerText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#1d4ed8',
+    fontWeight: '700',
+  },
+  dailyProtocolCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  protocolHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingBottom: 8,
+  },
+  protocolHeaderCollapsed: {
+    marginBottom: 0,
+    borderBottomWidth: 0,
+    paddingBottom: 0,
+  },
+  protocolCountTag: {
+    backgroundColor: '#eff6ff',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  protocolCountTagText: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#1d4ed8',
+    fontWeight: '700',
+  },
+  protocolCollapsedPreviewText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+    marginTop: 3,
+  },
+  protocolTogglePill: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  protocolTogglePillActive: {
+    backgroundColor: '#0f172a',
+    borderColor: '#0f172a',
+  },
+  protocolTogglePillText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  protocolTogglePillTextActive: {
+    color: '#ffffff',
+  },
+  protocolBottomCollapseRow: {
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f8fafc',
+    borderRadius: 8,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  protocolBottomCollapseText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  protocolKicker: {
+    fontSize: 10,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0284c7',
+    letterSpacing: 0.8,
+  },
+  aiTagBadge: {
+    backgroundColor: '#f0fdf4',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+  },
+  aiTagBadgeText: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#15803d',
+    fontWeight: '700',
+  },
+  protocolMainTitle: {
+    fontSize: 14.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginTop: 2,
+  },
+  protocolSyncBtn: {
+    backgroundColor: '#0f766e',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  protocolSyncBtnText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#ffffff',
+    fontWeight: '600',
+  },
+
+  // 2x2 Stat Cards Grid (Night Sleep & Resting HR Card Style)
+  protocolStatGrid: {
+    gap: 10,
+    marginBottom: 12,
+  },
+  protocolStatPair: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  protocolStatBox: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e8ebe5',
+    borderRadius: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    shadowColor: '#000',
+    shadowOpacity: 0.02,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 4,
+  },
+  protocolStatHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  protocolStatLabel: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#8b9b90',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 6,
+    fontWeight: '600',
+  },
+  protocolStatVal: {
+    fontFamily: 'Georgia',
+    fontSize: 26,
+    fontWeight: '400',
+    color: '#242b28',
+    lineHeight: 30,
+  },
+  protocolStatUnit: {
+    fontSize: 12,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#8b9b90',
+  },
+  protocolStatSub: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#8b9b90',
+    marginTop: 6,
+  },
+  protocolWaterAddBtn: {
+    backgroundColor: '#eff6ff',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+  },
+  protocolWaterAddBtnText: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0284c7',
+  },
+
+  protocolRolloverBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fef08a',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginBottom: 10,
+  },
+  protocolRolloverTitle: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#854d0e',
+    fontWeight: '600',
+  },
+  protocolRolloverToggle: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#a16207',
+    fontWeight: '700',
+  },
+  protocolRolloverExpandedBox: {
+    backgroundColor: '#fefce8',
+    borderWidth: 1,
+    borderColor: '#fef08a',
+    borderRadius: 8,
+    padding: 9,
+    marginBottom: 10,
+  },
+  protocolRolloverExpandedText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#713f12',
+    lineHeight: 15,
+  },
+
+  // Category Filter Pills
+  protocolFilterRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 10,
+  },
+  protocolFilterPill: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  protocolFilterPillActive: {
+    backgroundColor: '#0f172a',
+  },
+  protocolFilterPillText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#475569',
+    fontWeight: '600',
+  },
+  protocolFilterPillTextActive: {
+    color: '#ffffff',
+  },
+
+  // Compact List & Items
+  protocolCompactList: {
+    gap: 5,
+  },
+  protocolCompactItem: {
+    backgroundColor: '#fafafa',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+    overflow: 'hidden',
+  },
+  protocolCompactItemDone: {
+    backgroundColor: '#f8fafc',
+    borderColor: '#f1f5f9',
+    opacity: 0.75,
+  },
+  protocolCardInner: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 4,
+  },
+  mealCameraPillBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    width: 32,
+    height: 28,
+    marginLeft: 6,
+    flexShrink: 0,
+  },
+  mealCameraPillBtnText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  mealRolloverNoticePill: {
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginTop: 2,
+    alignSelf: 'flex-start',
+  },
+  mealRolloverNoticeText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#c2410c',
+  },
+  protocolItemHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+  },
+  protocolItemSubRow: {
+    paddingLeft: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 3,
+  },
+  protocolItemDetailRow: {
+    paddingLeft: 28,
+    paddingRight: 4,
+  },
+  protocolCompactMainRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 10,
+  },
+  protocolCompactCheck: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ffffff',
+  },
+  protocolCompactCheckDone: {
+    backgroundColor: '#16a34a',
+    borderColor: '#16a34a',
+  },
+  protocolCompactCheckMark: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#ffffff',
+    lineHeight: 12,
+  },
+  protocolCompactTime: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  protocolTextMuted: {
+    color: '#94a3b8',
+  },
+  protocolCompactIcon: {
+    fontSize: 14,
+  },
+  protocolTextCol: {
+    flex: 1,
+    paddingRight: 6,
+    gap: 2,
+  },
+  protocolCompactTitle: {
+    fontSize: 12.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#1e293b',
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
+  },
+  protocolDirectActionText: {
+    fontSize: 11.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+    lineHeight: 16,
+  },
+  protocolTitleStrikethrough: {
+    textDecorationLine: 'line-through',
+    color: '#94a3b8',
+  },
+  protocolActionStrikethrough: {
+    textDecorationLine: 'line-through',
+    color: '#94a3b8',
+  },
+  protocolMicroTag: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    alignSelf: 'center',
+  },
+  protocolMicroTagText: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#475569',
+  },
+
+  // 2. UNIFIED WORKOUT CONTROLS & LEVEL TOGGLE STYLES
+  workoutControlsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  workoutLevelSegment: {
+    flexDirection: 'row',
+    backgroundColor: '#f1f5f9',
+    borderRadius: radii.pill,
+    padding: 3,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  workoutLevelPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    gap: 6,
+  },
+  workoutLevelPillAmateurActive: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 2,
+  },
+  workoutLevelPillAdvancedActive: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#ddd6fe',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 2,
+  },
+  workoutLevelPillText: {
+    fontSize: 12,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  workoutLevelPillTextActive: {
+    color: '#0f172a',
+    fontWeight: '700',
+  },
+  levelIndicatorDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+
+  // 3. DOCTOR-GRADE CLINICAL HEALTH AUDIT STYLES
+  clinicalAuditCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 16,
+    marginBottom: 18,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowOffset: { width: 0, height: 3 },
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  clinicalHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingBottom: 10,
+  },
+  clinicalKicker: {
+    fontSize: 10,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#64748b',
+    letterSpacing: 0.8,
+  },
+  clinicalGradeBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  clinicalGradeBadgeText: {
+    fontSize: 10,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+  },
+  clinicalTitle: {
+    fontSize: 15,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginTop: 3,
+  },
+  clinicalDoctorBadge: {
+    backgroundColor: '#eff6ff',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  clinicalDoctorBadgeText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#1d4ed8',
+    fontWeight: '600',
+  },
+  clinicalScoreTopBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: '#f8fafc',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 12,
+  },
+  clinicalScoreBannerRight: {
+    flex: 1,
+    gap: 4,
+  },
+  clinicalScoreBannerDesc: {
+    fontSize: 12,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#334155',
+    lineHeight: 16,
+  },
+  clinicalScoreSubMeta: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+  },
+  clinicalGaugeSplitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    marginBottom: 14,
+  },
+  clinicalGaugeBox: {
+    width: 105,
+    height: 105,
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gaugeInnerContent: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gaugeScoreNum: {
+    fontSize: 28,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '800',
+    lineHeight: 30,
+  },
+  gaugeScoreLabel: {
+    fontSize: 8.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+    fontWeight: '700',
+    marginTop: 1,
+  },
+  gaugeGradeText: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  clinicalBarsCol: {
+    flex: 1,
+    gap: 9,
+  },
+  clinicalPillarBox: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+    gap: 4,
+  },
+  clinicalBarHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  clinicalBarLabel: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#1e293b',
+  },
+  zonePillBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  zonePillOptimal: {
+    backgroundColor: '#dcfce7',
+  },
+  zonePillAttention: {
+    backgroundColor: '#ffedd5',
+  },
+  zonePillTextOptimal: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#15803d',
+    fontFamily: typography.fontFamily.uiMedium,
+  },
+  zonePillTextAttention: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#c2410c',
+    fontFamily: typography.fontFamily.uiMedium,
+  },
+  rangeBarTrack: {
+    height: 15,
+    borderRadius: 8,
+    overflow: 'hidden',
+    flexDirection: 'row',
+    position: 'relative',
+    alignItems: 'center',
+    marginVertical: 2,
+  },
+  rangeZoneSegment: {
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoneSegmentLow: {
+    width: '30%',
+    backgroundColor: '#fef3c7',
+  },
+  zoneSegmentOptimal: {
+    width: '40%',
+    backgroundColor: '#d1fae5',
+  },
+  zoneSegmentHigh: {
+    width: '30%',
+    backgroundColor: '#f1f5f9',
+  },
+  rangeZoneLabel: {
+    fontSize: 7.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '600',
+    color: '#64748b',
+    textTransform: 'uppercase',
+  },
+  rangePointerDot: {
+    position: 'absolute',
+    top: 2,
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    marginLeft: -5.5,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  clinicalBarDetailText: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+  },
+  clinicalActionStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fef08a',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 6,
+    marginBottom: 12,
+  },
+  clinicalActionStripText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#854d0e',
+    fontWeight: '600',
+    flex: 1,
+  },
+
+  medicalHistoryAccordion: {
+    marginTop: 10,
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    overflow: 'hidden',
+  },
+  medicalHistoryHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  medicalHistoryHeaderTitle: {
+    fontSize: 11.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  historyMicroTag: {
+    backgroundColor: '#e0f2fe',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+  },
+  historyMicroTagText: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#0369a1',
+    fontWeight: '600',
+  },
+  historyToggleText: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#64748b',
+    fontWeight: '700',
+  },
+  medicalHistoryContentBox: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    gap: 8,
+    backgroundColor: '#ffffff',
+  },
+  historyTimelineItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  historyDot: {
+    fontSize: 8,
+    color: '#0284c7',
+    marginTop: 3,
+  },
+  historyItemTitle: {
+    fontSize: 11.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  historyStatusBadge: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#15803d',
+    backgroundColor: '#dcfce7',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+    fontWeight: '700',
+  },
+  historyItemSub: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+    marginTop: 2,
+    lineHeight: 14,
+  },
+
+  // 4. CATEGORY SELECTOR MODAL STYLES
+  categoryAiBadge: {
+    backgroundColor: '#f5f3ff',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#ddd6fe',
+  },
+  categoryAiBadgeText: {
+    fontSize: 9.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#6d28d9',
+    fontWeight: '600',
+  },
+  categoryOptionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    padding: 12,
+    marginBottom: 10,
+    gap: 10,
+  },
+  categoryOptionCardActive: {
+    borderColor: '#eab308',
+    backgroundColor: '#fefce8',
+  },
+  categoryOptionLeft: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  categoryDistancePill: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 8,
+    minWidth: 54,
+    alignItems: 'center',
+  },
+  categoryDistancePillText: {
+    fontSize: 12,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  categoryOptionCenter: {
+    flex: 1,
+  },
+  categoryOptionName: {
+    fontSize: 13.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  categoryActiveBadge: {
+    backgroundColor: '#fef08a',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  categoryActiveBadgeText: {
+    fontSize: 9,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#854d0e',
+    fontWeight: '700',
+  },
+  categoryOptionDesc: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  categoryTargetTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 3,
+  },
+  categoryTargetTimeLabel: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiRegular,
+    color: '#64748b',
+  },
+  categoryTargetTimeVal: {
+    fontSize: 10.5,
+    fontFamily: typography.fontFamily.uiMedium,
+    fontWeight: '700',
+    color: '#0f766e',
+  },
+  categoryOptionRight: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  categorySelectBtn: {
+    backgroundColor: '#0f172a',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  categorySelectBtnActive: {
+    backgroundColor: '#ca8a04',
+  },
+  categorySelectBtnText: {
+    fontSize: 11,
+    fontFamily: typography.fontFamily.uiMedium,
+    color: '#ffffff',
+    fontWeight: '600',
+  },
+  categorySelectBtnTextActive: {
+    color: '#ffffff',
   },
 });

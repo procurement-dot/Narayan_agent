@@ -20,6 +20,7 @@ export interface NoteItem {
   date: string;
   source: string;
   source_type?: 'text' | 'voice_meeting';
+  duration_seconds?: number;
   transcript?: string;
   mom_data?: MomData;
   is_pinned?: boolean;

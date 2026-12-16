@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { colors, radii, spacing, typography } from '../../shared/theme/tokens';
-import { useNavigationStore } from './navigation.store';
+import { useNavigationStore, ACTIVE_APP_MODE } from './navigation.store';
 
 interface AppHeaderProps {
   kicker?: string;
@@ -17,7 +17,15 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   showBack = true,
 }) => {
   const { goBack, currentSpace } = useNavigationStore();
-  const canGoBack = showBack && currentSpace !== 'today';
+  const homeSpace =
+    ACTIVE_APP_MODE === 'notes'
+      ? 'notes'
+      : ACTIVE_APP_MODE === 'health'
+      ? 'health'
+      : ACTIVE_APP_MODE === 'work'
+      ? 'work'
+      : 'today';
+  const canGoBack = showBack && currentSpace !== homeSpace;
   const hasKicker = Boolean(kicker && kicker.trim().length > 0);
 
   return (

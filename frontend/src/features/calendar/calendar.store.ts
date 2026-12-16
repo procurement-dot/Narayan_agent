@@ -8,7 +8,12 @@ import {
   UpdateCalendarEventPayload,
 } from './calendar.types';
 import { calendarApi } from './calendar.api';
-import { INITIAL_CALENDAR_EVENTS, INITIAL_CALENDAR_NOTIFICATIONS } from './calendar.mock';
+import {
+  INITIAL_CALENDAR_EVENTS,
+  INITIAL_CALENDAR_NOTIFICATIONS,
+  getEventsForDate,
+  getInitialMonthOverview,
+} from './calendar.mock';
 
 function getTodayString(): string {
   const d = new Date();
@@ -65,7 +70,7 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
   mode: 'timeline',
   dayOffset: 0,
   selectedDate: getTodayString(),
-  monthOverview: null,
+  monthOverview: getInitialMonthOverview(new Date().getFullYear(), new Date().getMonth() + 1),
   monthViewDate: {
     year: new Date().getFullYear(),
     month: new Date().getMonth() + 1,
@@ -105,17 +110,51 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
       set({ isLoading: true });
       const data = await calendarApi.getDayEvents(targetDate);
       if (Array.isArray(data) && data.length > 0) {
-        set({ events: data });
+        const localEvents = get().events.filter(
+          (event) =>
+            event.id.startsWith('temp-') ||
+            event.source === 'local' ||
+            event.title.includes('🎙️') ||
+            event.title.includes('📌') ||
+            Boolean(event.detail?.includes('MoM Action Item'))
+        );
+        const serverIds = new Set(data.map((event) => event.id));
+        const combined = [...data, ...localEvents.filter((event) => !serverIds.has(event.id))].sort(
+          (a, b) => a.start.localeCompare(b.start)
+        );
+        set({ events: combined });
       } else {
-        set((state) => ({
-          events: state.events && state.events.length > 0 ? state.events : INITIAL_CALENDAR_EVENTS,
-        }));
+        const defaultEvents = getEventsForDate(targetDate);
+        const localEvents = get().events.filter(
+          (event) =>
+            event.id.startsWith('temp-') ||
+            event.source === 'local' ||
+            event.title.includes('🎙️') ||
+            event.title.includes('📌') ||
+            Boolean(event.detail?.includes('MoM Action Item'))
+        );
+        const defaultIds = new Set(defaultEvents.map((event) => event.id));
+        const combined = [...defaultEvents, ...localEvents.filter((event) => !defaultIds.has(event.id))].sort(
+          (a, b) => a.start.localeCompare(b.start)
+        );
+        set({ events: combined });
       }
     } catch (err) {
-      console.warn('[CalendarStore] Could not fetch live events from backend:', err);
-      set((state) => ({
-        events: state.events && state.events.length > 0 ? state.events : INITIAL_CALENDAR_EVENTS,
-      }));
+      console.warn('[CalendarStore] Could not fetch live events from backend (using offline rhythm):', err);
+      const defaultEvents = getEventsForDate(targetDate);
+      const localEvents = get().events.filter(
+        (event) =>
+          event.id.startsWith('temp-') ||
+          event.source === 'local' ||
+          event.title.includes('🎙️') ||
+          event.title.includes('📌') ||
+          Boolean(event.detail?.includes('MoM Action Item'))
+      );
+      const defaultIds = new Set(defaultEvents.map((event) => event.id));
+      const combined = [...defaultEvents, ...localEvents.filter((event) => !defaultIds.has(event.id))].sort(
+        (a, b) => a.start.localeCompare(b.start)
+      );
+      set({ events: combined });
     } finally {
       set({ isLoading: false });
     }
@@ -126,9 +165,14 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
     const m = month || get().monthViewDate.month;
     try {
       const overview = await calendarApi.getMonthOverview(y, m);
-      set({ monthOverview: overview });
+      if (overview && overview.dots && Object.keys(overview.dots).length > 0) {
+        set({ monthOverview: overview });
+      } else {
+        set({ monthOverview: getInitialMonthOverview(y, m) });
+      }
     } catch (err) {
-      console.warn('[CalendarStore] Could not fetch month overview:', err);
+      console.warn('[CalendarStore] Could not fetch month overview, using initial dots:', err);
+      set({ monthOverview: getInitialMonthOverview(y, m) });
     }
   },
 
@@ -251,7 +295,11 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
       cat: payload.cat || 'peach',
       kind: payload.kind || 'work',
       detail: payload.detail,
-      source: payload.syncToGoogle ? 'google_calendar' : 'local',
+      source: payload.syncToGoogle
+        ? 'google_calendar'
+        : (payload.title.includes('📌') || payload.title.includes('Action')
+            ? 'notes_action'
+            : (payload.title.includes('🎙️') || payload.kind === 'work' ? 'notes_mom' : 'local')),
       status: 'active',
     };
 

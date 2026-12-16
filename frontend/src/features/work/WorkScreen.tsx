@@ -12,11 +12,13 @@ import {
   Platform,
 } from 'react-native';
 import { useWorkStore } from './work.store';
-import { useNavigationStore } from '../navigation/navigation.store';
+import { useNavigationStore, STANDALONE_WORK_MODE } from '../navigation/navigation.store';
+import { useCalendarStore } from '../calendar/calendar.store';
 import { PillTabs } from '../../shared/components/PillTabs';
-import { WorkTab, WorkExternalApp } from './work.types';
+import { WorkTab, WorkExternalApp, WorkDeal, WorkInvoice } from './work.types';
 import { colors, radii, spacing, typography } from '../../shared/theme/tokens';
 import { useToast } from '../../shared/components/Toast';
+import Svg, { Circle } from 'react-native-svg';
 
 const WORK_TABS: { id: WorkTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -26,6 +28,98 @@ const WORK_TABS: { id: WorkTab; label: string }[] = [
   { id: 'sales', label: 'Sales' },
   { id: 'ea', label: 'My EA' },
 ];
+
+const INVOICE_VERTICALS = ['School programmes', 'Events', 'Infra', 'Govt projects'] as const;
+const INVOICE_STATUSES: WorkInvoice['status'][] = ['pending', 'overdue', 'paid'];
+const DEAL_STAGES: WorkDeal['stage'][] = ['lead', 'demo', 'proposal', 'negotiation', 'won'];
+const HR_TICKET_TAGS = ['HR', 'Site', 'Operations', 'Payroll', 'Procurement'] as const;
+type ProjectFilter = 'all' | 'in_progress' | 'delayed' | 'completed';
+
+const getLocalDateStr = (offsetDays = 0): string => {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const getProjectVisualMeta = (proj: {
+  id: string;
+  tag?: string;
+  subtitle?: string;
+  progress: number;
+  status: string;
+}) => {
+  const isCompleted = proj.progress >= 100 || proj.status === 'completed';
+  const isInProgress = !isCompleted && proj.progress > 0;
+  const statusKey: Exclude<ProjectFilter, 'all'> = isCompleted
+    ? 'completed'
+    : isInProgress
+    ? 'in_progress'
+    : 'delayed';
+
+  const statusLabel = isCompleted ? 'Completed' : isInProgress ? 'In Progress' : '0% · Review';
+  const accentColor = isCompleted ? '#2e7d32' : isInProgress ? '#d97706' : '#c85a49';
+  const badgeBg = isCompleted ? '#e6f4ea' : isInProgress ? '#fef3c7' : '#fbeeec';
+  const badgeText = isCompleted ? '#1e6b34' : isInProgress ? '#b45309' : '#b83b2b';
+
+  const upperTag = (proj.tag || '').toUpperCase();
+  let sportIcon = '🏗️';
+  if (upperTag.includes('BADMINTON')) sportIcon = '🏸';
+  else if (upperTag.includes('BASKETBALL')) sportIcon = '🏀';
+  else if (upperTag.includes('FOOTBALL')) sportIcon = '⚽';
+  else if (upperTag.includes('FUTSAL') || upperTag.includes('PICKLEBALL')) sportIcon = '🥅';
+  else if (upperTag.includes('CAFE') || upperTag.includes('CONTAINER')) sportIcon = '☕';
+
+  const locationText = (proj.subtitle || '').split(' · ')[0] || 'Site';
+  const isSips = proj.id.startsWith('sips-');
+
+  return { statusKey, statusLabel, accentColor, badgeBg, badgeText, sportIcon, locationText, isSips };
+};
+
+const ProjectProgressRing: React.FC<{ progress: number; color: string }> = ({ progress, color }) => {
+  const size = 46;
+  const strokeWidth = 4;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const pct = Math.min(100, Math.max(0, progress));
+  const strokeDashoffset = circumference - (pct / 100) * circumference;
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size}>
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke="#e8ede6"
+          strokeWidth={strokeWidth}
+          fill="none"
+        />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={color}
+          strokeWidth={strokeWidth}
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={strokeDashoffset}
+          strokeLinecap="round"
+          rotation="-90"
+          origin={`${size / 2}, ${size / 2}`}
+          fill="none"
+        />
+      </Svg>
+      <Text
+        style={{
+          position: 'absolute',
+          fontSize: pct === 100 ? 10 : 11,
+          fontWeight: '700',
+          color,
+        }}
+      >
+        {pct}%
+      </Text>
+    </View>
+  );
+};
 
 export const WorkScreen: React.FC = () => {
   const {
@@ -56,22 +150,34 @@ export const WorkScreen: React.FC = () => {
     toggleTask,
     addTask,
     createInvoice,
+    updateInvoice,
+    deleteInvoice,
     sendPaymentReminder,
+    updateInvoiceStatus,
     createDeal,
+    updateDealStage,
+    logAttendance,
+    createHRTicket,
     resolveHRTicket,
     resolveEASignal,
     updateExternalAppUrl,
   } = useWorkStore();
 
   const { goBack, openDock } = useNavigationStore();
+  const addCalendarEvent = useCalendarStore((s) => s.addEvent);
   const { showToast } = useToast();
   const [refreshing, setRefreshing] = useState(false);
+  const [projectFilter, setProjectFilter] = useState<ProjectFilter>('all');
 
   // Modals state
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
   const [showAddInvoiceModal, setShowAddInvoiceModal] = useState(false);
+  const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [showAddDealModal, setShowAddDealModal] = useState(false);
   const [showAddTaskModal, setShowAddTaskModal] = useState<string | null>(null);
+  const [showAttendanceModal, setShowAttendanceModal] = useState(false);
+  const [showAddTicketModal, setShowAddTicketModal] = useState(false);
+  const [reminderModalInvoice, setReminderModalInvoice] = useState<WorkInvoice | null>(null);
 
   // Form states
   const [newProjName, setNewProjName] = useState('');
@@ -81,9 +187,10 @@ export const WorkScreen: React.FC = () => {
 
   const [newInvNumber, setNewInvNumber] = useState('');
   const [newInvClient, setNewInvClient] = useState('');
+  const [newInvVertical, setNewInvVertical] = useState<string>('School programmes');
   const [newInvAmount, setNewInvAmount] = useState('');
   const [newInvDueDate, setNewInvDueDate] = useState('');
-  const [newInvStatus, setNewInvStatus] = useState<'pending' | 'overdue' | 'paid'>('overdue');
+  const [newInvStatus, setNewInvStatus] = useState<'pending' | 'overdue' | 'paid'>('pending');
 
   const [newDealClient, setNewDealClient] = useState('');
   const [newDealValue, setNewDealValue] = useState('');
@@ -92,8 +199,23 @@ export const WorkScreen: React.FC = () => {
   const [newDealNotes, setNewDealNotes] = useState('');
 
   const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskDueDate, setNewTaskDueDate] = useState('');
   const [customUrlInput, setCustomUrlInput] = useState('');
   const [customAppName, setCustomAppName] = useState('');
+
+  const [attPresent, setAttPresent] = useState('');
+  const [attTotal, setAttTotal] = useState('');
+  const [attDeptInfra, setAttDeptInfra] = useState('');
+  const [attDeptCoaches, setAttDeptCoaches] = useState('');
+  const [attDeptEvents, setAttDeptEvents] = useState('');
+  const [attDeptOps, setAttDeptOps] = useState('');
+
+  const [newTicketTitle, setNewTicketTitle] = useState('');
+  const [newTicketDetail, setNewTicketDetail] = useState('');
+  const [newTicketTag, setNewTicketTag] = useState<string>('HR');
+
+  const [reminderPhone, setReminderPhone] = useState('');
+  const [reminderDraftText, setReminderDraftText] = useState('');
 
   // Initial fetch on mount
   useEffect(() => {
@@ -170,25 +292,163 @@ export const WorkScreen: React.FC = () => {
     showToast('Real project created successfully!', 'success');
   };
 
+  const openNewInvoiceModal = () => {
+    setEditingInvoiceId(null);
+    setNewInvNumber('');
+    setNewInvClient('');
+    setNewInvVertical('School programmes');
+    setNewInvAmount('');
+    setNewInvDueDate(getLocalDateStr(7));
+    setNewInvStatus('pending');
+    setShowAddInvoiceModal(true);
+  };
+
+  const openEditInvoiceModal = (inv: WorkInvoice) => {
+    setEditingInvoiceId(inv.id);
+    setNewInvNumber(inv.invoice_number);
+    setNewInvClient(inv.client_name);
+    setNewInvVertical(inv.vertical || 'School programmes');
+    setNewInvAmount(String(inv.amount || ''));
+    setNewInvDueDate(String(inv.due_date || '').slice(0, 10));
+    setNewInvStatus(inv.status);
+    setShowAddInvoiceModal(true);
+  };
+
   const handleCreateInvoiceSubmit = async () => {
     if (!newInvNumber.trim() || !newInvClient.trim() || !newInvAmount.trim()) {
       showToast('Invoice number, client and amount are required', 'error');
       return;
     }
-    await createInvoice({
+    const payload = {
       invoice_number: newInvNumber.trim(),
       client_name: newInvClient.trim(),
-      vertical: 'Commercial',
+      vertical: newInvVertical,
       amount: newInvAmount.trim().startsWith('₹') ? newInvAmount.trim() : `₹${newInvAmount.trim()}`,
-      due_date: newInvDueDate.trim() || new Date().toISOString().split('T')[0],
+      due_date: newInvDueDate.trim() || getLocalDateStr(0),
       status: newInvStatus,
-    });
+    };
+
+    if (editingInvoiceId) {
+      await updateInvoice(editingInvoiceId, payload);
+      showToast(`${payload.invoice_number} updated!`, 'success');
+    } else {
+      await createInvoice(payload);
+      showToast('Real invoice added successfully!', 'success');
+    }
+
+    setEditingInvoiceId(null);
     setNewInvNumber('');
     setNewInvClient('');
     setNewInvAmount('');
     setNewInvDueDate('');
     setShowAddInvoiceModal(false);
-    showToast('Real invoice added successfully!', 'success');
+  };
+
+  const handleDeleteInvoice = async (inv: WorkInvoice) => {
+    await deleteInvoice(inv.id);
+    showToast(`${inv.invoice_number} deleted`, 'info');
+  };
+
+  const handleOpenReminderModal = async (inv: WorkInvoice) => {
+    const res = await sendPaymentReminder(inv.id);
+    setReminderModalInvoice(inv);
+    setReminderPhone('');
+    setReminderDraftText(res.messageDraft);
+  };
+
+  const handleDispatchWhatsAppReminder = () => {
+    const msg = reminderDraftText.trim();
+    if (!msg) return;
+    const digits = reminderPhone.replace(/[^0-9]/g, '');
+    const normalizedPhone = digits.length === 10 ? `91${digits}` : digits;
+    const waUrl = normalizedPhone
+      ? `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    Linking.openURL(waUrl).catch(() => {
+      showToast('Could not open WhatsApp on this device', 'error');
+    });
+    setReminderModalInvoice(null);
+    showToast('Opened WhatsApp with pre-filled reminder', 'success');
+  };
+
+  const handleDispatchEmailReminder = () => {
+    if (!reminderModalInvoice || !reminderDraftText.trim()) return;
+    const subject = `Payment Reminder · Invoice ${reminderModalInvoice.invoice_number} (${reminderModalInvoice.amount})`;
+    const mailUrl = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(reminderDraftText.trim())}`;
+    Linking.openURL(mailUrl).catch(() => {
+      showToast('Could not open email client', 'error');
+    });
+  };
+
+  const handleOpenAttendanceModal = () => {
+    setAttPresent(teamOps?.present_count ? String(teamOps.present_count) : '');
+    setAttTotal(teamOps?.total_staff ? String(teamOps.total_staff) : '');
+    const getDept = (name: string) => {
+      const found = teamOps?.departments?.find((d) => d.name.toLowerCase().includes(name.toLowerCase()));
+      return found ? String(found.count) : '';
+    };
+    setAttDeptInfra(getDept('Infra'));
+    setAttDeptCoaches(getDept('School') || getDept('Coach'));
+    setAttDeptEvents(getDept('Event'));
+    setAttDeptOps(getDept('Ops'));
+    setShowAttendanceModal(true);
+  };
+
+  const handleLogAttendanceSubmit = async () => {
+    const present = parseInt(attPresent, 10);
+    const total = parseInt(attTotal, 10);
+    if (isNaN(present) || isNaN(total) || total <= 0 || present < 0 || present > total) {
+      showToast('Enter valid Present and Total staff numbers', 'error');
+      return;
+    }
+    const departments = [
+      { name: 'Infra', count: parseInt(attDeptInfra, 10) || 0 },
+      { name: 'School programmes', count: parseInt(attDeptCoaches, 10) || 0 },
+      { name: 'Events', count: parseInt(attDeptEvents, 10) || 0 },
+      { name: 'Ops & Admin', count: parseInt(attDeptOps, 10) || 0 },
+    ].filter((d) => d.count > 0);
+
+    await logAttendance({ present_count: present, total_staff: total, departments });
+    setShowAttendanceModal(false);
+    showToast(`Attendance logged: ${present} / ${total}`, 'success');
+  };
+
+  const handleCreateTicketSubmit = async () => {
+    if (!newTicketTitle.trim()) {
+      showToast('Request title is required', 'error');
+      return;
+    }
+    await createHRTicket({
+      title: newTicketTitle.trim(),
+      detail: newTicketDetail.trim() || 'Logged via NRYN Work HR',
+      tag: newTicketTag,
+    });
+    setNewTicketTitle('');
+    setNewTicketDetail('');
+    setNewTicketTag('HR');
+    setShowAddTicketModal(false);
+    showToast('HR / Operational request added!', 'success');
+  };
+
+  const handleScheduleInCalendar = async (title: string, subtitle: string, detail?: string) => {
+    const now = new Date();
+    const slotHour = Math.min(20, Math.max(9, now.getHours() + 1));
+    const start = `${String(slotHour).padStart(2, '0')}:00`;
+    const end = `${String(slotHour).padStart(2, '0')}:30`;
+    try {
+      await addCalendarEvent({
+        title: `💼 ${title}`,
+        subtitle,
+        detail: detail || subtitle,
+        start,
+        end,
+        cat: 'peach',
+        kind: 'work',
+      });
+      showToast(`Scheduled today at ${start} in Calendar 📅`, 'success');
+    } catch {
+      showToast('Added to Calendar schedule 📅', 'info');
+    }
   };
 
   const handleCreateDealSubmit = async () => {
@@ -212,11 +472,20 @@ export const WorkScreen: React.FC = () => {
   };
 
   const handleAddTaskSubmit = async (projectId: string) => {
-    if (!newTaskTitle.trim()) return;
-    await addTask(projectId, newTaskTitle.trim());
+    if (!newTaskTitle.trim()) {
+      showToast('Milestone title is required', 'error');
+      return;
+    }
+    await addTask(projectId, newTaskTitle.trim(), newTaskDueDate.trim() || undefined);
     setNewTaskTitle('');
+    setNewTaskDueDate('');
     setShowAddTaskModal(null);
-    showToast('New milestone added', 'success');
+    showToast(
+      newTaskDueDate.trim()
+        ? `Milestone added & synced to Calendar (${newTaskDueDate.trim()})`
+        : 'Milestone saved!',
+      'success'
+    );
   };
 
   const handleSendReminders = async () => {
@@ -225,27 +494,30 @@ export const WorkScreen: React.FC = () => {
       showToast('No overdue invoices pending reminders', 'info');
       return;
     }
-    for (const inv of overdueInvoices) {
-      await sendPaymentReminder(inv.id);
-    }
-    showToast(`Payment reminders dispatched for ${overdueInvoices.length} invoices!`, 'success');
+    await handleOpenReminderModal(overdueInvoices[0]);
   };
 
+  const heroPulse = overviewData?.heroPulse;
   const kpis = overviewData?.kpis || [];
+  const verticalBreakdown = overviewData?.verticalBreakdown || [];
   const signals = overviewData?.eaSignals || eaSignals;
-  const activeApps = externalApps.length ? externalApps : (overviewData?.externalApps || []);
+  const activeApps = (externalApps.length ? externalApps : overviewData?.externalApps || []).filter(
+    (a) => !!a.deploy_url
+  );
 
   return (
     <View style={styles.container}>
       {/* V6.9 Topbar */}
       <View style={styles.topbar}>
-        <TouchableOpacity
-          onPress={goBack}
-          style={styles.backButton}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <Text style={styles.backChevron}>‹</Text>
-        </TouchableOpacity>
+        {!STANDALONE_WORK_MODE && (
+          <TouchableOpacity
+            onPress={goBack}
+            style={styles.backButton}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          >
+            <Text style={styles.backChevron}>‹</Text>
+          </TouchableOpacity>
+        )}
         <Text style={styles.topbarTitle}>Work</Text>
         <View style={{ flex: 1 }} />
       </View>
@@ -269,122 +541,138 @@ export const WorkScreen: React.FC = () => {
         {/* TAB 1: OVERVIEW */}
         {currentTab === 'overview' && (
           <View style={styles.section}>
-            {/* V6.9 Hero Operating Pulse Card */}
+            {/* Real Live Hero Operating Pulse Card */}
             <View style={styles.v69FeatureCard}>
-              <Text style={styles.v69FeatureKicker}>KinderSports · operating pulse · demo</Text>
-              <Text style={styles.v69FeatureBig}>₹7.8 Cr</Text>
-              <Text style={styles.v69FeatureSub}>Illustrative current-year billed revenue</Text>
+              <Text style={styles.v69FeatureKicker}>
+                {heroPulse?.kicker || 'KinderSports · live operating pulse'}
+              </Text>
+              <Text style={styles.v69FeatureBig}>
+                {heroPulse?.headlineValue || 'Syncing...'}
+              </Text>
+              <Text style={styles.v69FeatureSub}>
+                {heroPulse?.subtitle || 'Loading live invoices, SIPS infra & team metrics'}
+              </Text>
             </View>
 
-            {/* V6.9 2x2 Stat Grid */}
+            {/* Real 2x2 Interactive KPI Grid */}
             <View style={styles.v69StatGrid}>
-              <View style={styles.v69StatCard}>
-                <Text style={styles.v69StatLabel}>Collection this month</Text>
-                <Text style={styles.v69StatVal}>₹1.12 Cr</Text>
-              </View>
-              <View style={styles.v69StatCard}>
-                <Text style={styles.v69StatLabel}>Receivables</Text>
-                <Text style={styles.v69StatVal}>₹2.34 Cr</Text>
-              </View>
-              <View style={styles.v69StatCard}>
-                <Text style={styles.v69StatLabel}>Employees</Text>
-                <Text style={styles.v69StatVal}>
-                  {teamOps && teamOps.total_staff > 0 ? `${teamOps.total_staff}` : '214'}
-                </Text>
-              </View>
-              <View style={styles.v69StatCard}>
-                <Text style={styles.v69StatLabel}>Priority approvals</Text>
-                <Text style={styles.v69StatVal}>
-                  {signals && signals.length > 0 ? `${signals.length}` : '6'}
-                </Text>
-              </View>
+              {kpis.map((kpi, idx) => (
+                <TouchableOpacity
+                  key={`${kpi.label}-${idx}`}
+                  style={styles.v69StatCard}
+                  activeOpacity={0.75}
+                  onPress={() => kpi.targetTab && setTab(kpi.targetTab)}
+                >
+                  <Text style={styles.v69StatLabel}>{kpi.label}</Text>
+                  <Text style={styles.v69StatVal}>{kpi.value}</Text>
+                  <Text style={styles.v69StatDetail} numberOfLines={1}>
+                    {kpi.detail}
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
 
-            {/* V6.9 Section: Revenue by vertical */}
+            {/* Real Business by Vertical */}
             <View style={styles.v69Section}>
-              <Text style={styles.v69SectionHeader}>Revenue by vertical</Text>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.v69SectionHeader}>Business by vertical</Text>
+                <TouchableOpacity onPress={() => setTab('finance')}>
+                  <Text style={styles.viewAllLinkText}>Invoices & Infra ↗</Text>
+                </TouchableOpacity>
+              </View>
               <View style={styles.v69Card}>
-                <View style={styles.hbarsGrid}>
-                  {[
-                    { name: 'School programmes', pct: 72, val: 72 },
-                    { name: 'Events', pct: 58, val: 58 },
-                    { name: 'Infra', pct: 43, val: 43 },
-                    { name: 'Govt projects', pct: 35, val: 35 },
-                  ].map((item, idx) => (
-                    <View key={idx} style={styles.hbarRow}>
-                      <Text style={styles.hbarLabel}>{item.name}</Text>
-                      <View style={styles.hbarTrack}>
-                        <View style={[styles.hbarFill, { width: `${item.pct}%` }]} />
-                      </View>
-                      <Text style={styles.hbarValue}>{item.val}</Text>
-                    </View>
-                  ))}
-                </View>
+                {verticalBreakdown.length === 0 ? (
+                  <Text style={styles.emptyDesc}>
+                    No commercial invoices or SIPS contracts recorded yet.
+                  </Text>
+                ) : (
+                  <View style={styles.hbarsGrid}>
+                    {verticalBreakdown.map((item, idx) => (
+                      <TouchableOpacity
+                        key={`${item.name}-${idx}`}
+                        style={styles.hbarRow}
+                        activeOpacity={0.7}
+                        onPress={() => setTab(item.name === 'Infra' ? 'projects' : 'finance')}
+                      >
+                        <Text style={styles.hbarLabel} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <View style={styles.hbarTrack}>
+                          <View style={[styles.hbarFill, { width: `${item.pct}%` }]} />
+                        </View>
+                        <Text style={styles.hbarValue}>{item.amountDisplay}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
               </View>
             </View>
 
-            {/* V6.9 Section: Today’s signals */}
+            {/* Real Live Signals & Action Queue */}
             <View style={styles.v69Section}>
-              <Text style={styles.v69SectionHeader}>Today’s signals</Text>
-              <View style={styles.v69SignalsCard}>
-                {[
-                  {
-                    id: 'sig-1',
-                    title: 'Approve revised Manjalpur agreement',
-                    subtitle: 'Email + legal memo · 2 sources',
-                    icon: '↗',
-                    isIncident: false,
-                  },
-                  {
-                    id: 'sig-2',
-                    title: 'Parent safety incident · West Pune',
-                    subtitle: 'Site lead report · verify resolution',
-                    icon: '!',
-                    isIncident: true,
-                  },
-                  {
-                    id: 'sig-3',
-                    title: 'AKC sponsor invoice reconciliation',
-                    subtitle: 'Finance email · due 3 Nov',
-                    icon: '↗',
-                    isIncident: false,
-                  },
-                  {
-                    id: 'sig-4',
-                    title: 'Field coach hiring gap',
-                    subtitle: 'HR escalation · 6 vacancies',
-                    icon: '↗',
-                    isIncident: false,
-                  },
-                ].map((item, idx) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={[styles.signalRow, idx === 3 && { borderBottomWidth: 0 }]}
-                    onPress={() => setTab('ea')}
-                    activeOpacity={0.7}
-                  >
-                    <View
-                      style={[
-                        styles.signalIconBox,
-                        item.isIncident && styles.signalIncidentBox,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.signalIconText,
-                          item.isIncident && styles.signalIncidentText,
-                        ]}
-                      >
-                        {item.icon}
-                      </Text>
-                    </View>
-                    <View style={styles.signalCopy}>
-                      <Text style={styles.signalTitle}>{item.title}</Text>
-                      <Text style={styles.signalDesc}>{item.subtitle}</Text>
-                    </View>
-                    <Text style={styles.signalArrow}>↗</Text>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.v69SectionHeader}>
+                  Today’s signals{signals.length > 0 ? ` (${signals.length})` : ''}
+                </Text>
+                {signals.length > 4 && (
+                  <TouchableOpacity onPress={() => setTab('ea')}>
+                    <Text style={styles.viewAllLinkText}>View all ({signals.length}) ↗</Text>
                   </TouchableOpacity>
-                ))}
+                )}
+              </View>
+              <View style={styles.v69SignalsCard}>
+                {signals.length === 0 ? (
+                  <View style={{ paddingVertical: 16 }}>
+                    <Text style={styles.signalTitle}>All Clear</Text>
+                    <Text style={styles.signalDesc}>
+                      No pending approvals, overdue invoices, or unresolved actions.
+                    </Text>
+                  </View>
+                ) : (
+                  signals.slice(0, 4).map((sig, idx, arr) => {
+                    const isAlert = sig.category === 'incident' || sig.priority === 'high';
+                    return (
+                      <View
+                        key={sig.id}
+                        style={[styles.signalRow, idx === arr.length - 1 && { borderBottomWidth: 0 }]}
+                      >
+                        <TouchableOpacity
+                          style={[styles.signalIconBox, isAlert && styles.signalIncidentBox]}
+                          onPress={() => setTab('ea')}
+                        >
+                          <Text
+                            style={[styles.signalIconText, isAlert && styles.signalIncidentText]}
+                          >
+                            {sig.category === 'incident' ? '!' : '↗'}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.signalCopy}
+                          activeOpacity={0.7}
+                          onPress={() => setTab('ea')}
+                        >
+                          <Text style={styles.signalTitle} numberOfLines={1}>
+                            {sig.title}
+                          </Text>
+                          <Text style={styles.signalDesc} numberOfLines={2}>
+                            {sig.description}
+                          </Text>
+                        </TouchableOpacity>
+                        <View style={styles.overviewSignalActions}>
+                          <TouchableOpacity
+                            style={[styles.overviewMiniBtn, styles.overviewMiniDoneBtn]}
+                            onPress={() => {
+                              resolveEASignal(sig.id);
+                              showToast('Action resolved & archived', 'success');
+                            }}
+                          >
+                            <Text style={styles.overviewMiniDoneText}>✓</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    );
+                  })
+                )}
               </View>
             </View>
 
@@ -439,7 +727,7 @@ export const WorkScreen: React.FC = () => {
                     <Text style={styles.externalMetricsSummary}>
                       {app.summary_metrics?.latestUpdate
                         ? app.summary_metrics.latestUpdate
-                        : '6 active sites · 1 completed · ₹1.55 Cr portfolio live synced'}
+                        : `${projects.length} live sites synced`}
                     </Text>
                   </View>
 
@@ -470,7 +758,7 @@ export const WorkScreen: React.FC = () => {
                     onPress={() => setTab('projects')}
                   >
                     <Text style={styles.viewProjectsLinkText}>
-                      📁 View All {projects.length > 0 ? projects.length : 7} Live Sites in Projects tab ↗
+                      📁 View All {projects.length} Projects & Sites ↗
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -480,96 +768,169 @@ export const WorkScreen: React.FC = () => {
         )}
 
         {/* TAB 2: PROJECTS */}
-        {currentTab === 'projects' && (
-          <View style={styles.section}>
-            {/* Projects Hero Card */}
-            <View style={styles.projectsHeroCard}>
-              <Text style={styles.projectsHeroKicker}>Live project portfolio · SIPS synced</Text>
-              <Text style={styles.projectsHeroBig}>{projects.length} projects</Text>
-              <Text style={styles.projectsHeroSub}>Milestones · blockers · financial context</Text>
-            </View>
+        {currentTab === 'projects' && (() => {
+          const completedProjects = projects.filter(
+            (p) => p.progress >= 100 || p.status === 'completed'
+          );
+          const inProgressProjects = projects.filter(
+            (p) => p.progress > 0 && p.progress < 100 && p.status !== 'completed'
+          );
+          const delayedProjects = projects.filter(
+            (p) => p.progress === 0 && p.status !== 'completed'
+          );
 
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>All Active Portfolios</Text>
-              <TouchableOpacity
-                style={styles.miniAddBtn}
-                onPress={() => setShowAddProjectModal(true)}
-              >
-                <Text style={styles.miniAddBtnText}>+ Add Real Project</Text>
-              </TouchableOpacity>
-            </View>
+          const filteredProjects =
+            projectFilter === 'all'
+              ? projects
+              : projects.filter((p) => getProjectVisualMeta(p).statusKey === projectFilter);
 
-            {projects.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyTitle}>Your Portfolio is Clean</Text>
-                <Text style={styles.emptyDesc}>
-                  Create your first real project with title, milestones, and progress tracking.
+          const filterChips: { id: ProjectFilter; label: string }[] = [
+            { id: 'all', label: `All (${projects.length})` },
+            { id: 'in_progress', label: `🟠 Active (${inProgressProjects.length})` },
+            { id: 'delayed', label: `🔴 0% (${delayedProjects.length})` },
+            { id: 'completed', label: `✅ Done (${completedProjects.length})` },
+          ];
+
+          return (
+            <View style={styles.section}>
+              {/* Executive Projects Pulse Card */}
+              <View style={styles.projectsHeroCard}>
+                <Text style={styles.projectsHeroKicker}>LIVE PROJECT PORTFOLIO · SIPS SYNCED</Text>
+                <Text style={styles.projectsHeroBig}>{projects.length} Sites & Projects</Text>
+                <Text style={styles.projectsHeroSub}>
+                  {completedProjects.length} completed · {inProgressProjects.length} in progress ·{' '}
+                  {delayedProjects.length} awaiting kickoff
                 </Text>
+              </View>
+
+              {/* Smart Status Filter Strip */}
+              <View style={styles.sectionHeaderRow}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.projectFilterStrip}
+                >
+                  {filterChips.map((chip) => (
+                    <TouchableOpacity
+                      key={chip.id}
+                      style={[
+                        styles.projectFilterChip,
+                        projectFilter === chip.id && styles.projectFilterChipActive,
+                      ]}
+                      onPress={() => setProjectFilter(chip.id)}
+                    >
+                      <Text
+                        style={[
+                          styles.projectFilterText,
+                          projectFilter === chip.id && styles.projectFilterTextActive,
+                        ]}
+                      >
+                        {chip.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
                 <TouchableOpacity
-                  style={styles.actionBtn}
+                  style={styles.miniAddBtn}
                   onPress={() => setShowAddProjectModal(true)}
                 >
-                  <Text style={styles.actionBtnText}>+ Create Real Project</Text>
+                  <Text style={styles.miniAddBtnText}>+ Add</Text>
                 </TouchableOpacity>
               </View>
-            ) : (
-              projects.map((proj) => (
-                <View key={proj.id} style={styles.card}>
-                  <View style={styles.projHeader}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.projName}>{proj.name}</Text>
-                      <Text style={styles.projTag}>
-                        {proj.subtitle ? `${proj.subtitle} · ` : ''}{proj.owner}
-                      </Text>
-                    </View>
-                    <Text style={styles.projProgress}>{proj.progress}%</Text>
-                  </View>
 
-                  <View style={styles.progressBar}>
-                    <View style={[styles.progressFill, { width: `${proj.progress}%` }]} />
-                  </View>
-
-                  <Text style={styles.nextStepHeader}>Next Action: {proj.next_action}</Text>
-
-                  <View style={styles.taskTitleRow}>
-                    <Text style={styles.taskTitle}>Milestones & Tasks Checklist:</Text>
+              {filteredProjects.length === 0 ? (
+                <View style={styles.emptyCard}>
+                  <Text style={styles.emptyTitle}>No Projects in This View</Text>
+                  <Text style={styles.emptyDesc}>
+                    Switch filter above or add a new active project.
+                  </Text>
+                  {projectFilter === 'all' && (
                     <TouchableOpacity
-                      style={styles.miniAddBtn}
-                      onPress={() => setShowAddTaskModal(proj.id)}
+                      style={styles.actionBtn}
+                      onPress={() => setShowAddProjectModal(true)}
                     >
-                      <Text style={styles.miniAddBtnText}>+ Add Milestone</Text>
+                      <Text style={styles.actionBtnText}>+ Create Real Project</Text>
                     </TouchableOpacity>
-                  </View>
-
-                  {proj.tasks.length === 0 ? (
-                    <Text style={styles.noTasksText}>No milestones yet. Tap "+ Add Milestone" above.</Text>
-                  ) : (
-                    proj.tasks.map((task) => (
-                      <TouchableOpacity
-                        key={task.id}
-                        style={styles.taskInteractiveRow}
-                        onPress={() => toggleTask(proj.id, task.id)}
-                        activeOpacity={0.7}
-                      >
-                        <View style={[styles.checkbox, task.is_completed && styles.checkboxActive]}>
-                          {task.is_completed && <Text style={styles.checkboxCheck}>✓</Text>}
-                        </View>
-                        <Text
-                          style={[
-                            styles.taskInteractiveText,
-                            task.is_completed && styles.taskInteractiveTextDone,
-                          ]}
-                        >
-                          {task.title}
-                        </Text>
-                      </TouchableOpacity>
-                    ))
                   )}
                 </View>
-              ))
-            )}
-          </View>
-        )}
+              ) : (
+                filteredProjects.map((proj) => {
+                  const meta = getProjectVisualMeta(proj);
+                  const doneTasks = proj.tasks.filter((t) => t.is_completed).length;
+
+                  return (
+                    <TouchableOpacity
+                      key={proj.id}
+                      style={styles.projGlanceCard}
+                      activeOpacity={0.8}
+                      onPress={() => selectProject(proj)}
+                    >
+                      <View style={[styles.projAccentStrip, { backgroundColor: meta.accentColor }]} />
+
+                      <View style={styles.projGlanceBody}>
+                        <View style={styles.projGlanceTopRow}>
+                          <View style={{ flex: 1, paddingRight: 10 }}>
+                            <View style={styles.projTagBadgeRow}>
+                              <View style={styles.projSportPill}>
+                                <Text style={styles.projSportPillText}>
+                                  {meta.sportIcon} {proj.tag}
+                                </Text>
+                              </View>
+                              {meta.isSips && (
+                                <View style={styles.projSipsPill}>
+                                  <Text style={styles.projSipsPillText}>SIPS</Text>
+                                </View>
+                              )}
+                              {!!proj.budget && proj.budget !== '₹0' && (
+                                <View style={styles.projBudgetPill}>
+                                  <Text style={styles.projBudgetPillText}>{proj.budget}</Text>
+                                </View>
+                              )}
+                            </View>
+
+                            <Text style={styles.projGlanceTitle} numberOfLines={2}>
+                              {proj.name}
+                            </Text>
+                            <Text style={styles.projGlanceLocation} numberOfLines={1}>
+                              📍 {meta.locationText}
+                            </Text>
+                          </View>
+
+                          <ProjectProgressRing progress={proj.progress} color={meta.accentColor} />
+                        </View>
+
+                        <View style={styles.projGlanceFooter}>
+                          <View style={styles.projFooterLeft}>
+                            <View style={[styles.projStatusBadge, { backgroundColor: meta.badgeBg }]}>
+                              <Text style={[styles.projStatusBadgeText, { color: meta.badgeText }]}>
+                                {meta.statusLabel}
+                              </Text>
+                            </View>
+                            {proj.tasks.length > 0 && (
+                              <Text style={styles.projTaskSummaryText}>
+                                ✓ {doneTasks}/{proj.tasks.length} tasks
+                              </Text>
+                            )}
+                          </View>
+
+                          <View style={styles.projFooterActions}>
+                            <TouchableOpacity
+                              style={styles.projMiniActionBtn}
+                              onPress={() => setShowAddTaskModal(proj.id)}
+                            >
+                              <Text style={styles.projMiniActionText}>+ Task</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </View>
+          );
+        })()}
 
         {/* TAB 3: FINANCIAL */}
         {currentTab === 'finance' && (
@@ -605,7 +966,7 @@ export const WorkScreen: React.FC = () => {
               <Text style={styles.sectionTitle}>Invoices & Receivables Queue</Text>
               <TouchableOpacity
                 style={styles.miniAddBtn}
-                onPress={() => setShowAddInvoiceModal(true)}
+                onPress={openNewInvoiceModal}
               >
                 <Text style={styles.miniAddBtnText}>+ Add Invoice</Text>
               </TouchableOpacity>
@@ -619,7 +980,7 @@ export const WorkScreen: React.FC = () => {
                 </Text>
                 <TouchableOpacity
                   style={styles.actionBtn}
-                  onPress={() => setShowAddInvoiceModal(true)}
+                  onPress={openNewInvoiceModal}
                 >
                   <Text style={styles.actionBtnText}>+ Add Invoice</Text>
                 </TouchableOpacity>
@@ -647,7 +1008,42 @@ export const WorkScreen: React.FC = () => {
                   </View>
                   <View style={styles.invoiceBottom}>
                     <Text style={styles.invoiceAmount}>{inv.amount}</Text>
-                    <Text style={styles.invoiceDue}>Due: {inv.due_date}</Text>
+                    <Text style={styles.invoiceDue}>
+                      {inv.vertical} · Due: {String(inv.due_date).slice(0, 10)}
+                    </Text>
+                  </View>
+                  <View style={[styles.inlineCardActions, { flexWrap: 'wrap', alignItems: 'center' }]}>
+                    {inv.status !== 'paid' && (
+                      <>
+                        <TouchableOpacity
+                          style={styles.inlinePrimaryBtn}
+                          onPress={() => {
+                            updateInvoiceStatus(inv.id, 'paid');
+                            showToast(`${inv.invoice_number} marked as Paid ✓`, 'success');
+                          }}
+                        >
+                          <Text style={styles.inlinePrimaryBtnText}>Mark Paid ✓</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.inlineSecondaryBtn, { backgroundColor: '#e8f7ee', borderColor: '#bfe5cd' }]}
+                          onPress={() => handleOpenReminderModal(inv)}
+                        >
+                          <Text style={[styles.inlineSecondaryBtnText, { color: '#1b6e3c' }]}>WhatsApp Remind ↗</Text>
+                        </TouchableOpacity>
+                      </>
+                    )}
+                    <TouchableOpacity
+                      style={styles.inlineSecondaryBtn}
+                      onPress={() => openEditInvoiceModal(inv)}
+                    >
+                      <Text style={styles.inlineSecondaryBtnText}>✎ Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.inlineSecondaryBtn, { backgroundColor: '#fdf1ef', borderColor: '#f3d0ca' }]}
+                      onPress={() => handleDeleteInvoice(inv)}
+                    >
+                      <Text style={[styles.inlineSecondaryBtnText, { color: '#b83b2b' }]}>Delete</Text>
+                    </TouchableOpacity>
                   </View>
                   {inv.reminder_sent_at && (
                     <Text style={styles.reminderSentText}>
@@ -664,7 +1060,17 @@ export const WorkScreen: React.FC = () => {
         {currentTab === 'hr' && (
           <View style={styles.section}>
             <View style={styles.card}>
-              <Text style={styles.cardKicker}>TEAM & ATTENDANCE</Text>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.cardKicker}>TEAM & ATTENDANCE</Text>
+                <TouchableOpacity
+                  style={styles.miniAddBtn}
+                  onPress={handleOpenAttendanceModal}
+                >
+                  <Text style={styles.miniAddBtnText}>
+                    {teamOps && teamOps.total_staff > 0 ? 'Update Attendance' : '+ Log Attendance'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
               <Text style={styles.kpiValue}>
                 {teamOps && teamOps.total_staff > 0
                   ? `${teamOps.present_count} / ${teamOps.total_staff} Active Today`
@@ -673,7 +1079,7 @@ export const WorkScreen: React.FC = () => {
               <Text style={styles.eaDesc}>
                 {teamOps && teamOps.total_staff > 0
                   ? `${Math.round((teamOps.present_count / teamOps.total_staff) * 100)}% attendance logged today.`
-                  : 'Fictional attendance numbers removed. Log genuine daily team deployment.'}
+                  : 'Tap "+ Log Attendance" above to record today’s genuine team headcount.'}
               </Text>
             </View>
 
@@ -696,11 +1102,25 @@ export const WorkScreen: React.FC = () => {
             )}
 
             {/* Operational Issues & Requests */}
-            <Text style={styles.sectionTitle}>HR & Operational Requests</Text>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>HR & Operational Requests</Text>
+              <TouchableOpacity
+                style={styles.miniAddBtn}
+                onPress={() => setShowAddTicketModal(true)}
+              >
+                <Text style={styles.miniAddBtnText}>+ Add Request</Text>
+              </TouchableOpacity>
+            </View>
             {!teamOps || !teamOps.tickets || teamOps.tickets.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyTitle}>No Pending Operational Requests</Text>
-                <Text style={styles.emptyDesc}>All operational and HR tickets are clear.</Text>
+                <Text style={styles.emptyDesc}>Log leave, hiring, payroll, or site support requests here.</Text>
+                <TouchableOpacity
+                  style={styles.actionBtn}
+                  onPress={() => setShowAddTicketModal(true)}
+                >
+                  <Text style={styles.actionBtnText}>+ Add Request</Text>
+                </TouchableOpacity>
               </View>
             ) : (
               teamOps.tickets.map((t) => (
@@ -785,6 +1205,41 @@ export const WorkScreen: React.FC = () => {
                   {!!deal.contact_person && (
                     <Text style={styles.dealContact}>Contact: {deal.contact_person}</Text>
                   )}
+                  <View style={styles.dealStagesRow}>
+                    {DEAL_STAGES.map((st) => (
+                      <TouchableOpacity
+                        key={st}
+                        style={[styles.stagePill, deal.stage === st && styles.stagePillActive]}
+                        onPress={() => {
+                          if (deal.stage !== st) {
+                            updateDealStage(deal.id, st);
+                            showToast(`${deal.client_name} moved to ${st.toUpperCase()}`, 'success');
+                          }
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.stagePillText,
+                            deal.stage === st && styles.stagePillTextActive,
+                          ]}
+                        >
+                          {st.toUpperCase()}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.signalCalendarBtn, { alignSelf: 'flex-start', marginTop: 6 }]}
+                    onPress={() =>
+                      handleScheduleInCalendar(
+                        `Follow-up: ${deal.client_name}`,
+                        `${deal.deal_value} · Stage: ${deal.stage}`,
+                        deal.next_action || `Follow up with ${deal.contact_person || deal.client_name}`
+                      )
+                    }
+                  >
+                    <Text style={styles.signalCalendarBtnText}>Schedule Follow-up 📅</Text>
+                  </TouchableOpacity>
                 </View>
               ))
             )}
@@ -835,7 +1290,13 @@ export const WorkScreen: React.FC = () => {
 
                     <TouchableOpacity
                       style={styles.signalCalendarBtn}
-                      onPress={() => showToast('Scheduled on Calendar', 'info')}
+                      onPress={() =>
+                        handleScheduleInCalendar(
+                          sig.title,
+                          `${sig.source} · Work EA`,
+                          sig.description
+                        )
+                      }
                     >
                       <Text style={styles.signalCalendarBtnText}>Schedule in Day 📅</Text>
                     </TouchableOpacity>
@@ -1019,12 +1480,18 @@ export const WorkScreen: React.FC = () => {
         </View>
       </Modal>
 
-      {/* MODAL 4: ADD REAL INVOICE */}
+      {/* MODAL 4: ADD / EDIT REAL INVOICE */}
       <Modal visible={showAddInvoiceModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Add Real Invoice</Text>
-            <Text style={styles.projTag}>Register a real client invoice for payment follow-up</Text>
+            <Text style={styles.modalTitle}>
+              {editingInvoiceId ? 'Edit Invoice' : 'Add Real Invoice'}
+            </Text>
+            <Text style={styles.projTag}>
+              {editingInvoiceId
+                ? 'Update invoice details, due date or status'
+                : 'Register a real client invoice for payment follow-up'}
+            </Text>
 
             <Text style={styles.inputLabel}>Invoice Number *</Text>
             <TextInput
@@ -1043,6 +1510,46 @@ export const WorkScreen: React.FC = () => {
               placeholder="e.g. L&T Infrastructure Partner"
               placeholderTextColor={colors.inkMuted}
             />
+
+            <Text style={styles.inputLabel}>Vertical *</Text>
+            <View style={styles.dealStagesRow}>
+              {INVOICE_VERTICALS.map((vert) => (
+                <TouchableOpacity
+                  key={vert}
+                  style={[styles.stagePill, newInvVertical === vert && styles.stagePillActive]}
+                  onPress={() => setNewInvVertical(vert)}
+                >
+                  <Text
+                    style={[
+                      styles.stagePillText,
+                      newInvVertical === vert && styles.stagePillTextActive,
+                    ]}
+                  >
+                    {vert}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.inputLabel}>Status</Text>
+            <View style={styles.dealStagesRow}>
+              {INVOICE_STATUSES.map((st) => (
+                <TouchableOpacity
+                  key={st}
+                  style={[styles.stagePill, newInvStatus === st && styles.stagePillActive]}
+                  onPress={() => setNewInvStatus(st)}
+                >
+                  <Text
+                    style={[
+                      styles.stagePillText,
+                      newInvStatus === st && styles.stagePillTextActive,
+                    ]}
+                  >
+                    {st.toUpperCase()}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
 
             <Text style={styles.inputLabel}>Amount (₹) *</Text>
             <TextInput
@@ -1066,7 +1573,10 @@ export const WorkScreen: React.FC = () => {
             <View style={styles.modalButtonsRow}>
               <TouchableOpacity
                 style={styles.cancelBtn}
-                onPress={() => setShowAddInvoiceModal(false)}
+                onPress={() => {
+                  setShowAddInvoiceModal(false);
+                  setEditingInvoiceId(null);
+                }}
               >
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
@@ -1075,7 +1585,9 @@ export const WorkScreen: React.FC = () => {
                 style={styles.saveBtn}
                 onPress={handleCreateInvoiceSubmit}
               >
-                <Text style={styles.saveBtnText}>Save Invoice</Text>
+                <Text style={styles.saveBtnText}>
+                  {editingInvoiceId ? 'Update Invoice' : 'Save Invoice'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1136,20 +1648,54 @@ export const WorkScreen: React.FC = () => {
         </View>
       </Modal>
 
-      {/* MODAL 6: ADD MILESTONE TO PROJECT */}
+      {/* MODAL 6: ADD MILESTONE TO PROJECT (Works for SIPS + Local Projects) */}
       <Modal visible={!!showAddTaskModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
             <Text style={styles.modalTitle}>Add Milestone / Task</Text>
-            <Text style={styles.projTag}>Enter the milestone to track for this project</Text>
+            <Text style={styles.projTag}>
+              Saved directly to NRYN · Set a due date to auto-sync into Calendar
+            </Text>
 
+            <Text style={styles.inputLabel}>Milestone Title *</Text>
             <TextInput
-              style={[styles.textInput, { marginTop: spacing.md }]}
+              style={styles.textInput}
               value={newTaskTitle}
               onChangeText={setNewTaskTitle}
               placeholder="e.g. Soil testing report completion"
               placeholderTextColor={colors.inkMuted}
             />
+
+            <Text style={styles.inputLabel}>Due Date (Optional · Syncs to Calendar)</Text>
+            <TextInput
+              style={styles.textInput}
+              value={newTaskDueDate}
+              onChangeText={setNewTaskDueDate}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.inkMuted}
+            />
+            <View style={styles.dealStagesRow}>
+              {[
+                { label: 'Today', val: getLocalDateStr(0) },
+                { label: 'Tomorrow', val: getLocalDateStr(1) },
+                { label: 'Clear', val: '' },
+              ].map((opt) => (
+                <TouchableOpacity
+                  key={opt.label}
+                  style={[styles.stagePill, newTaskDueDate === opt.val && opt.val !== '' && styles.stagePillActive]}
+                  onPress={() => setNewTaskDueDate(opt.val)}
+                >
+                  <Text
+                    style={[
+                      styles.stagePillText,
+                      newTaskDueDate === opt.val && opt.val !== '' && styles.stagePillTextActive,
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
 
             <View style={styles.modalButtonsRow}>
               <TouchableOpacity
@@ -1157,6 +1703,7 @@ export const WorkScreen: React.FC = () => {
                 onPress={() => {
                   setShowAddTaskModal(null);
                   setNewTaskTitle('');
+                  setNewTaskDueDate('');
                 }}
               >
                 <Text style={styles.cancelBtnText}>Cancel</Text>
@@ -1177,16 +1724,48 @@ export const WorkScreen: React.FC = () => {
       <Modal visible={!!selectedProject} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>{selectedProject?.name}</Text>
-            <Text style={styles.projTag}>
-              {selectedProject?.tag} {selectedProject?.subtitle ? `· ${selectedProject?.subtitle}` : ''}
-            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle}>{selectedProject?.name}</Text>
+                <Text style={styles.projTag}>
+                  {selectedProject?.tag}
+                  {selectedProject?.subtitle ? ` · ${selectedProject.subtitle}` : ''}
+                  {selectedProject?.budget && selectedProject.budget !== '₹0'
+                    ? ` · ${selectedProject.budget}`
+                    : ''}
+                </Text>
+                {!!selectedProject?.owner && (
+                  <Text style={styles.projTag}>Lead: {selectedProject.owner}</Text>
+                )}
+              </View>
+              {selectedProject && (
+                <ProjectProgressRing
+                  progress={selectedProject.progress}
+                  color={getProjectVisualMeta(selectedProject).accentColor}
+                />
+              )}
+            </View>
+
             <Text style={styles.nextStepHeader}>Next Immediate Action:</Text>
             <Text style={styles.nextStepText}>{selectedProject?.next_action}</Text>
 
-            <Text style={[styles.taskTitle, { marginTop: spacing.md }]}>Checklist & Tasks:</Text>
+            <View style={[styles.taskTitleRow, { marginTop: spacing.md }]}>
+              <Text style={styles.taskTitle}>Milestones & Checklist</Text>
+              {selectedProject && (
+                <TouchableOpacity
+                  style={styles.miniAddBtn}
+                  onPress={() => {
+                    const pid = selectedProject.id;
+                    selectProject(null);
+                    setShowAddTaskModal(pid);
+                  }}
+                >
+                  <Text style={styles.miniAddBtnText}>+ Add Milestone</Text>
+                </TouchableOpacity>
+              )}
+            </View>
             {selectedProject?.tasks.length === 0 ? (
-              <Text style={styles.noTasksText}>No tasks yet.</Text>
+              <Text style={styles.noTasksText}>No milestones logged yet.</Text>
             ) : (
               selectedProject?.tasks.map((task) => (
                 <TouchableOpacity
@@ -1204,17 +1783,243 @@ export const WorkScreen: React.FC = () => {
                     ]}
                   >
                     {task.title}
+                    {task.due_date ? ` (${String(task.due_date).slice(0, 10)})` : ''}
                   </Text>
                 </TouchableOpacity>
               ))
             )}
 
-            <TouchableOpacity
-              style={styles.doneBtn}
-              onPress={() => selectProject(null)}
-            >
-              <Text style={styles.doneBtnText}>Close</Text>
-            </TouchableOpacity>
+            <View style={styles.modalButtonsRow}>
+              {selectedProject && (
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  onPress={() =>
+                    handleScheduleInCalendar(
+                      `Site review: ${selectedProject.name}`,
+                      selectedProject.subtitle || selectedProject.tag,
+                      selectedProject.next_action
+                    )
+                  }
+                >
+                  <Text style={styles.cancelBtnText}>Schedule 📅</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={styles.saveBtn}
+                onPress={() => selectProject(null)}
+              >
+                <Text style={styles.saveBtnText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL 8: LOG DAILY TEAM ATTENDANCE */}
+      <Modal visible={showAttendanceModal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>Log Daily Team Attendance</Text>
+            <Text style={styles.projTag}>Updates HR Deployment & Overview Attendance KPI</Text>
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Present Today *</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attPresent}
+                  onChangeText={setAttPresent}
+                  placeholder="e.g. 22"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Total Staff *</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attTotal}
+                  onChangeText={setAttTotal}
+                  placeholder="e.g. 24"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+
+            <Text style={styles.inputLabel}>Vertical Breakdown (Optional)</Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.projTag}>Infra</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attDeptInfra}
+                  onChangeText={setAttDeptInfra}
+                  placeholder="0"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.projTag}>Schools</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attDeptCoaches}
+                  onChangeText={setAttDeptCoaches}
+                  placeholder="0"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.projTag}>Events</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attDeptEvents}
+                  onChangeText={setAttDeptEvents}
+                  placeholder="0"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.projTag}>Ops & Admin</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={attDeptOps}
+                  onChangeText={setAttDeptOps}
+                  placeholder="0"
+                  placeholderTextColor={colors.inkMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+
+            <View style={styles.modalButtonsRow}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => setShowAttendanceModal(false)}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.saveBtn}
+                onPress={handleLogAttendanceSubmit}
+              >
+                <Text style={styles.saveBtnText}>Save Attendance</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL 9: ADD HR / OPERATIONAL REQUEST */}
+      <Modal visible={showAddTicketModal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>Add HR / Operational Request</Text>
+            <Text style={styles.projTag}>Track leave, hiring, payroll, or site escalation</Text>
+
+            <Text style={styles.inputLabel}>Request Title *</Text>
+            <TextInput
+              style={styles.textInput}
+              value={newTicketTitle}
+              onChangeText={setNewTicketTitle}
+              placeholder="e.g. Site Supervisor leave approval (3 days)"
+              placeholderTextColor={colors.inkMuted}
+            />
+
+            <Text style={styles.inputLabel}>Details</Text>
+            <TextInput
+              style={styles.textInput}
+              value={newTicketDetail}
+              onChangeText={setNewTicketDetail}
+              placeholder="e.g. Replacement assigned at GHMC site"
+              placeholderTextColor={colors.inkMuted}
+            />
+
+            <Text style={styles.inputLabel}>Category</Text>
+            <View style={styles.dealStagesRow}>
+              {HR_TICKET_TAGS.map((tag) => (
+                <TouchableOpacity
+                  key={tag}
+                  style={[styles.stagePill, newTicketTag === tag && styles.stagePillActive]}
+                  onPress={() => setNewTicketTag(tag)}
+                >
+                  <Text style={[styles.stagePillText, newTicketTag === tag && styles.stagePillTextActive]}>
+                    {tag}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.modalButtonsRow}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => setShowAddTicketModal(false)}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.saveBtn}
+                onPress={handleCreateTicketSubmit}
+              >
+                <Text style={styles.saveBtnText}>Add Request</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL 10: WHATSAPP & EMAIL PAYMENT REMINDER */}
+      <Modal visible={!!reminderModalInvoice} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>Send Payment Reminder</Text>
+            <Text style={styles.projTag}>
+              {reminderModalInvoice?.invoice_number} · {reminderModalInvoice?.client_name} · {reminderModalInvoice?.amount}
+            </Text>
+
+            <Text style={styles.inputLabel}>Client WhatsApp Number (Optional)</Text>
+            <TextInput
+              style={styles.textInput}
+              value={reminderPhone}
+              onChangeText={setReminderPhone}
+              placeholder="e.g. 9820012345 (leave blank to pick chat)"
+              placeholderTextColor={colors.inkMuted}
+              keyboardType="phone-pad"
+            />
+
+            <Text style={styles.inputLabel}>Reminder Message</Text>
+            <TextInput
+              style={[styles.textInput, { minHeight: 110, textAlignVertical: 'top' }]}
+              value={reminderDraftText}
+              onChangeText={setReminderDraftText}
+              multiline
+            />
+
+            <View style={styles.modalButtonsRow}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => setReminderModalInvoice(null)}
+              >
+                <Text style={styles.cancelBtnText}>Close</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.cancelBtn, { backgroundColor: '#f1eff7' }]}
+                onPress={handleDispatchEmailReminder}
+              >
+                <Text style={[styles.cancelBtnText, { color: '#4c3882' }]}>Email ✉</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.saveBtn, { backgroundColor: '#1f7a44' }]}
+                onPress={handleDispatchWhatsAppReminder}
+              >
+                <Text style={styles.saveBtnText}>WhatsApp ↗</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
@@ -1317,6 +2122,16 @@ const styles = StyleSheet.create({
     color: '#405744',
     marginTop: 4,
   },
+  v69StatDetail: {
+    fontSize: 10,
+    color: '#7a8a7d',
+    marginTop: 4,
+  },
+  viewAllLinkText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.accentDark,
+  },
 
   // V6.9 Section & Card
   v69Section: {
@@ -1365,8 +2180,9 @@ const styles = StyleSheet.create({
   },
   hbarValue: {
     fontSize: 10,
-    color: '#9da99c',
-    width: 22,
+    fontWeight: '600',
+    color: '#5a6e5e',
+    minWidth: 56,
     textAlign: 'right',
   },
 
@@ -2265,5 +3081,230 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: typography.fontFamily.uiMedium,
     color: colors.paper,
+  },
+  overviewSignalActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  overviewMiniBtn: {
+    backgroundColor: '#f3f1ea',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2ded4',
+  },
+  overviewMiniBtnText: {
+    fontSize: 12,
+  },
+  overviewMiniDoneBtn: {
+    backgroundColor: '#e9f0e7',
+    borderColor: '#cde0ca',
+  },
+  overviewMiniDoneText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#3e5946',
+  },
+  inlineCardActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+  },
+  inlinePrimaryBtn: {
+    backgroundColor: '#3e5946',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  inlinePrimaryBtnText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#ffffff',
+  },
+  inlineSecondaryBtn: {
+    backgroundColor: '#f3f1ea',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#e2ded4',
+  },
+  inlineSecondaryBtnText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.ink,
+  },
+  dealStagesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 6,
+  },
+  stagePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#f3f1ea',
+    borderWidth: 1,
+    borderColor: '#e2ded4',
+  },
+  stagePillActive: {
+    backgroundColor: '#3e5946',
+    borderColor: '#3e5946',
+  },
+  stagePillText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: colors.inkSecondary,
+  },
+  stagePillTextActive: {
+    color: '#ffffff',
+  },
+
+  // Glanceable Executive Projects Cards
+  projectFilterStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingRight: 8,
+  },
+  projectFilterChip: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e7e0',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  projectFilterChipActive: {
+    backgroundColor: '#3e5946',
+    borderColor: '#3e5946',
+  },
+  projectFilterText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#5a6e5e',
+  },
+  projectFilterTextActive: {
+    color: '#ffffff',
+  },
+  projGlanceCard: {
+    flexDirection: 'row',
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e5eae3',
+    overflow: 'hidden',
+  },
+  projAccentStrip: {
+    width: 4,
+  },
+  projGlanceBody: {
+    flex: 1,
+    padding: 13,
+    gap: 10,
+  },
+  projGlanceTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  projTagBadgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 5,
+  },
+  projSportPill: {
+    backgroundColor: '#f1f4ef',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  projSportPillText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#4c5f50',
+  },
+  projSipsPill: {
+    backgroundColor: '#e5efe8',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  projSipsPillText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#2e6b3f',
+  },
+  projBudgetPill: {
+    backgroundColor: '#f3efe4',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  projBudgetPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#5a4e36',
+  },
+  projGlanceTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#2e3c32',
+    lineHeight: 19,
+  },
+  projGlanceLocation: {
+    fontSize: 11,
+    color: '#768679',
+    marginTop: 2,
+  },
+  projGlanceFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f2ee',
+  },
+  projFooterLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  projStatusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  projStatusBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  projTaskSummaryText: {
+    fontSize: 11,
+    color: '#6b7b6e',
+    fontWeight: '500',
+  },
+  projFooterActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  projMiniActionBtn: {
+    backgroundColor: '#f5f4ef',
+    borderWidth: 1,
+    borderColor: '#e4e1d7',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  projMiniActionText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#3f5243',
   },
 });

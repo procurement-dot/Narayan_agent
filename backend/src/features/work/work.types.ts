@@ -91,10 +91,26 @@ export interface WorkKpi {
   label: string;
   value: string;
   detail: string;
+  targetTab?: 'overview' | 'projects' | 'finance' | 'hr' | 'sales' | 'ea';
+}
+
+export interface WorkHeroPulse {
+  kicker: string;
+  headlineValue: string;
+  subtitle: string;
+}
+
+export interface WorkVerticalMetric {
+  name: string;
+  amountDisplay: string;
+  amountNumeric: number;
+  pct: number;
 }
 
 export interface WorkOverviewData {
+  heroPulse?: WorkHeroPulse;
   kpis: WorkKpi[];
+  verticalBreakdown?: WorkVerticalMetric[];
   eaSignals: WorkEASignal[];
   projects: WorkProject[];
   externalApps: WorkExternalApp[];

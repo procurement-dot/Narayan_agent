@@ -10,6 +10,34 @@ export type HealthTab =
 
 export type PersonName = 'Self' | 'Neha' | 'Prayan' | 'Sulbha' | 'Girish';
 export type TrackingSource = 'watch' | 'phone';
+export type WorkoutLevel = 'amateur' | 'advanced';
+
+export interface RaceCategory {
+  id: string;
+  name: string;
+  distance: string;
+  distanceKm: number;
+  targetTime: string;
+  description: string;
+}
+
+export interface ClinicalAuditScore {
+  score: number;
+  grade: 'Grade A+' | 'Grade A' | 'Grade B' | 'Grade C';
+  gradeColor: string;
+  statusLabel: string;
+  summary: string;
+  cardiovascularScore: number;
+  cardiovascularDetail: string;
+  cardiovascularStatus: 'Optimal' | 'Good' | 'Attention';
+  metabolicScore: number;
+  metabolicDetail: string;
+  metabolicStatus: 'Optimal' | 'Good' | 'Attention';
+  vitaminScore: number;
+  vitaminDetail: string;
+  vitaminStatus: 'Optimal' | 'Good' | 'Attention';
+  rxPrescription: string[];
+}
 
 export interface HealthGoal {
   id: string;
@@ -20,6 +48,7 @@ export interface HealthGoal {
   target_metric?: string;
   current_metric?: string;
   is_active?: boolean;
+  goalType?: 'event_primary' | 'event_secondary' | 'weight_loss' | 'fitness' | 'custom';
 }
 
 export interface TrainingDay {
@@ -32,6 +61,8 @@ export interface TrainingDay {
   intensity?: string;
   notes?: string;
   synced_to_calendar?: boolean;
+  hybridTag?: string;
+  burnCalories?: number;
 }
 
 export type SportCategory = 'Running' | 'Swimming' | 'Cycling' | 'Triathlon' | 'Trail running';
@@ -49,6 +80,9 @@ export interface SportsEvent {
   location?: string;
   source?: string;
   link?: string;
+  categories?: RaceCategory[];
+  selectedCategory?: string;
+  eventRole?: 'primary' | 'secondary';
 }
 
 export interface JournalEntry {

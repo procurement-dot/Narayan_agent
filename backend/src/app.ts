@@ -10,6 +10,7 @@ import { workRouter } from './features/work/work.routes.js';
 import { growthRoutes } from './features/growth/growth.routes.js';
 import { kickstartRoutes } from './features/kickstart/kickstart.routes.js';
 import { financeRouter } from './features/finance/finance.routes.js';
+import { spiritRouter } from './features/spirit/spirit.routes.js';
 
 export const app = express();
 
@@ -53,6 +54,7 @@ app.use('/api/work', workRouter);
 app.use('/api/growth', growthRoutes);
 app.use('/api/kickstart', kickstartRoutes);
 app.use('/api/finance', financeRouter);
+app.use('/api/spirit', spiritRouter);
 
 // Health check endpoint
 app.get('/health', (_req, res) => {

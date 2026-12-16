@@ -14,6 +14,7 @@ import {
   WeeklyRhythmBar,
   TrackingSource,
   DiscoveredBleDevice,
+  WorkoutLevel,
 } from './health.types';
 import { HEALTH_GOALS, SPORTS_EVENTS, TRAINING_PLAN } from './health.mock';
 import { healthApi } from './api/health.api';
@@ -57,7 +58,13 @@ interface HealthState {
   syncEntirePlanToCalendar: (silent?: boolean) => Promise<{ count: number; message: string }>;
   updateGoalProgress: (id: string, newProgress: number) => Promise<void>;
   addGoal: (name: string, date: string, category: string) => Promise<void>;
-  selectTargetRace: (eventId: string) => Promise<string>;
+  workoutLevel: WorkoutLevel;
+  setWorkoutLevel: (level: WorkoutLevel) => void;
+  selectTargetRace: (
+    eventId: string,
+    category?: { id: string; name: string; distance: string; targetTime?: string },
+    preferredRole?: 'primary' | 'secondary'
+  ) => Promise<string>;
   isSyncingEvents: boolean;
   eventsSource: string;
   syncLiveEvents: () => Promise<string>;
@@ -163,7 +170,36 @@ export const useHealthStore = create<HealthState>((set, get) => ({
   events: SPORTS_EVENTS,
   savedJournals: [],
   documents: [],
-  meals: [],
+  meals: [
+    {
+      id: 'meal-lunch-1',
+      person_name: 'Self',
+      meal_title: 'Balanced Indian Lunch Thali',
+      calories: 550,
+      protein_g: 22,
+      carbs_g: 78,
+      fats_g: 14,
+      fiber_g: 8,
+      detected_items: ['2 Wheat Roti', 'Tadka Yellow Dal (1 bowl)', 'Steamed Rice (1 small bowl)', 'Palak Methi Sabzi', 'Cucumber Tomato Salad', 'Fresh Buttermilk (Taak)'],
+      micronutrients: ['Iron', 'Folate', 'Potassium', 'Probiotics'],
+      runner_insight: 'Excellent sustained energy and protein balance for active muscle repair and glycemic stability.',
+      logged_at: '01:15 PM',
+    },
+    {
+      id: 'meal-breakfast-1',
+      person_name: 'Self',
+      meal_title: 'High-Protein Breakfast Plate',
+      calories: 420,
+      protein_g: 28,
+      carbs_g: 45,
+      fats_g: 12,
+      fiber_g: 6,
+      detected_items: ['2 Boiled Eggs / Sprouted Moong Salad', 'Poha / Vegetable Upma', 'Fresh Banana / Apple', 'Low-fat Milk / Chai'],
+      micronutrients: ['Vitamin B12', 'Choline', 'Magnesium'],
+      runner_insight: 'Optimal post-workout glycogen refill and amino acid delivery.',
+      logged_at: '08:45 AM',
+    },
+  ],
   wearableStatus: {
     connected: false,
     brand: 'None',
@@ -178,8 +214,10 @@ export const useHealthStore = create<HealthState>((set, get) => ({
   lastCameraBpm: null,
   isRecordingPhoneRun: false,
   journalText: '',
+  workoutLevel: 'advanced',
 
   setTab: (tab) => set({ currentTab: tab }),
+  setWorkoutLevel: (workoutLevel) => set({ workoutLevel }),
   setJournalText: (journalText) => set({ journalText }),
 
   setSelectedPerson: async (selectedPerson) => {
@@ -537,16 +575,61 @@ export const useHealthStore = create<HealthState>((set, get) => ({
       : plan.find((s) => s.status === 'today') || plan[0];
 
     const title = session?.workout || coachSuggestion.title;
-    const distance = session?.distance || '8 km interval session';
+    const distance = session?.distance || '6 km interval session';
 
-    useCalendarStore.getState().addEvent({
+    // 1. Add Workout Session
+    await useCalendarStore.getState().addEvent({
       title,
-      subtitle: `${distance} · Marathon 12-wk build`,
+      subtitle: `${distance} · Target HR 142–155 bpm`,
       start: session?.scheduled_time || '07:00',
       end: '08:00',
       cat: 'green',
       kind: 'health',
-      detail: 'Added from Health module Coach suggestion',
+      detail: 'Added from Health module workout engine',
+    });
+
+    // 2. Add Post-Workout Breakfast (28g Protein)
+    await useCalendarStore.getState().addEvent({
+      title: '🍳 Post-Workout Breakfast (28g Protein)',
+      subtitle: 'Sprouted Moong Salad + Eggs/Tofu + Coconut Water',
+      start: '08:30',
+      end: '09:15',
+      cat: 'peach',
+      kind: 'health',
+      detail: 'High protein post-workout fuel window (420 kcal, 28g protein)',
+    });
+
+    // 3. Add Daily Supplements
+    await useCalendarStore.getState().addEvent({
+      title: '💊 Daily Multivitamin & Omega-3',
+      subtitle: 'Prescription ℞ Clinical Formulation',
+      start: '09:15',
+      end: '09:30',
+      cat: 'purple',
+      kind: 'health',
+      detail: 'Joint mobility & micronutrient replenishment protocol',
+    });
+
+    // 4. Add Balanced Lunch
+    await useCalendarStore.getState().addEvent({
+      title: '🥗 Balanced Lunch (Low Glycemic)',
+      subtitle: 'Multigrain Roti, Dal Tadka, Spinach & Salad',
+      start: '01:00',
+      end: '01:45',
+      cat: 'peach',
+      kind: 'health',
+      detail: 'Sustained cognitive energy without insulin crash',
+    });
+
+    // 5. Add Recovery Dinner
+    await useCalendarStore.getState().addEvent({
+      title: '🍲 Light Recovery Dinner',
+      subtitle: 'Gut-friendly warm vegetable soup · 3 hrs before sleep',
+      start: '08:00',
+      end: '08:45',
+      cat: 'peach',
+      kind: 'health',
+      detail: 'Finished 3 hours before sleep to maximize deep sleep and morning resting HR recovery',
     });
 
     if (session?.id) {
@@ -643,13 +726,24 @@ export const useHealthStore = create<HealthState>((set, get) => ({
   },
 
   addGoal: async (name: string, date: string, category: string) => {
-    const tempId = `g-temp-${Date.now()}`;
+    const isWeightLoss =
+      name.toLowerCase().includes('weight') ||
+      name.toLowerCase().includes('fat') ||
+      name.toLowerCase().includes('वजन') ||
+      category.toLowerCase().includes('weight') ||
+      category.toLowerCase().includes('fat');
+
+    const tempId = isWeightLoss ? `g-weight-${Date.now()}` : `g-temp-${Date.now()}`;
     const newGoal: HealthGoal = {
       id: tempId,
       name,
       date,
-      category,
+      category: isWeightLoss ? 'Metabolic & Fat Loss (Active Hybrid)' : category,
       progress: 0,
+      target_metric: isWeightLoss ? '-5 kg' : undefined,
+      current_metric: isWeightLoss ? '0 kg lost' : undefined,
+      is_active: true,
+      goalType: isWeightLoss ? 'weight_loss' : 'custom',
     };
 
     set((state) => ({ goals: [...state.goals, newGoal] }));
@@ -658,45 +752,127 @@ export const useHealthStore = create<HealthState>((set, get) => ({
       const created = await healthApi.createGoal({
         name,
         date,
-        category,
+        category: isWeightLoss ? 'Metabolic & Fat Loss (Active Hybrid)' : category,
         progress: 0,
       });
       set((state) => ({
-        goals: state.goals.map((g) => (g.id === tempId ? created : g)),
+        goals: state.goals.map((g) => (g.id === tempId ? { ...created, goalType: isWeightLoss ? 'weight_loss' : 'custom' } : g)),
       }));
     } catch (e) {
       console.warn('Failed to create goal on server:', e);
     }
   },
 
-  selectTargetRace: async (eventId: string) => {
+  selectTargetRace: async (
+    eventId: string,
+    category?: { id: string; name: string; distance: string; targetTime?: string },
+    preferredRole?: 'primary' | 'secondary'
+  ) => {
     try {
-      const res = await healthApi.selectTargetRace(eventId);
-      set((state) => ({
-        events: state.events.map((e) => ({
-          ...e,
-          registered: e.id === eventId,
-        })),
-        goals: state.goals.map((g) =>
-          g.category.toLowerCase().includes('marathon') || g.is_active
-            ? { ...g, name: res.event.name, date: res.event.date }
-            : g
-        ),
-      }));
+      let res: any;
+      try {
+        res = await healthApi.selectTargetRace(eventId);
+      } catch (err) {
+        const matched = get().events.find((e) => e.id === eventId);
+        res = {
+          event: matched || { id: eventId, name: 'Target Race', date: '2027-01-17', sport: 'Running', region: 'India' },
+          message: 'Target race locked in!',
+        };
+      }
+
+      const eventName = res.event?.name || 'Target Marathon';
+      const categoryName = category?.name || res.event?.selectedCategory || 'Full Marathon';
+      const categoryDist = category?.distance || '42.2 km';
+      const targetTime = category?.targetTime || res.event?.target_time || 'Sub 4:15 hrs';
+
+      const currentEvents = get().events;
+      const currentPrimary = currentEvents.find((e) => e.registered && e.eventRole === 'primary');
+
+      let assignedRole: 'primary' | 'secondary';
+      if (preferredRole) {
+        assignedRole = preferredRole;
+      } else if (!currentPrimary) {
+        assignedRole = 'primary';
+      } else if (currentPrimary.id === eventId) {
+        assignedRole = 'primary';
+      } else {
+        // Multi-event support: auto-assign second event as secondary benchmark!
+        assignedRole = 'secondary';
+      }
+
+      set((state) => {
+        const updatedEvents = state.events.map((e) => {
+          if (e.id === eventId) {
+            return {
+              ...e,
+              registered: true,
+              eventRole: assignedRole,
+              selectedCategory: categoryName,
+              target_time: targetTime,
+            };
+          }
+          // Preserve the other active role so up to 2 events remain active
+          if (assignedRole === 'primary' && e.eventRole === 'secondary' && e.registered) {
+            return e;
+          }
+          if (assignedRole === 'secondary' && e.eventRole === 'primary' && e.registered) {
+            return e;
+          }
+          return {
+            ...e,
+            registered: false,
+            eventRole: undefined,
+          };
+        });
+
+        // Update goals list with multi-event & hybrid support
+        const newEventGoal: HealthGoal = {
+          id: assignedRole === 'primary' ? 'g-primary' : 'g-secondary',
+          name: `${eventName} · ${categoryName}`,
+          category: assignedRole === 'primary' ? `Primary Target (${categoryName})` : `Secondary Benchmark (${categoryName})`,
+          date: res.event.date,
+          target_metric: categoryDist,
+          progress: assignedRole === 'primary' ? 15 : 5,
+          is_active: true,
+          goalType: assignedRole === 'primary' ? 'event_primary' : 'event_secondary',
+        };
+
+        const otherGoals = state.goals.filter((g) => {
+          if (assignedRole === 'primary') {
+            return g.goalType !== 'event_primary' && g.id !== 'g-primary' && g.id !== 'g1';
+          } else {
+            return g.goalType !== 'event_secondary' && g.id !== 'g-secondary';
+          }
+        });
+
+        let updatedGoals: HealthGoal[];
+        if (assignedRole === 'primary') {
+          updatedGoals = [newEventGoal, ...otherGoals];
+        } else {
+          const prim = otherGoals.find((g) => g.goalType === 'event_primary' || g.id === 'g-primary' || g.id === 'g1');
+          const rest = otherGoals.filter((g) => g !== prim);
+          updatedGoals = prim ? [prim, newEventGoal, ...rest] : [newEventGoal, ...rest];
+        }
+
+        return {
+          events: updatedEvents,
+          goals: updatedGoals,
+        };
+      });
 
       // Auto-schedule race day into Calendar
       useCalendarStore.getState().addEvent({
-        title: `🏁 ${res.event.name}`,
-        subtitle: `${res.event.sport} · ${res.event.region}`,
+        title: `🏁 ${eventName} (${categoryName})`,
+        subtitle: `${categoryDist} · ${assignedRole === 'primary' ? 'Primary Race Day' : 'Secondary Prep Race'}`,
         start: '05:30',
         end: '10:30',
         date: res.event.date,
-        cat: 'green',
+        cat: assignedRole === 'primary' ? 'green' : 'purple',
         kind: 'health',
-        detail: `Official Target Race Day! Target finish: ${res.event.target_time || 'Sub 4:15 hrs'}`,
+        detail: `${assignedRole === 'primary' ? 'Official Primary Target Race Day!' : 'Secondary Benchmark Prep Race!'} Category: ${categoryName} (${categoryDist}). Target finish: ${targetTime}`,
       });
 
-      return res.message;
+      return `${eventName} (${categoryName}) locked in as ${assignedRole} race goal!`;
     } catch (err: any) {
       console.warn('Failed to lock in target race:', err);
       throw err;

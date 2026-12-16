@@ -53,7 +53,7 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
-    const config = error.config;
+    const config = error.config as any;
     if (!config || config.__isRetry) {
       return Promise.reject(error);
     }

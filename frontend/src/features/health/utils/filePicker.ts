@@ -16,7 +16,10 @@ export async function pickFileOrPhoto(accept = 'image/*,application/pdf'): Promi
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = accept;
-      input.style.display = 'none';
+      input.style.position = 'fixed';
+      input.style.top = '-1000px';
+      input.style.left = '-1000px';
+      input.style.opacity = '0';
 
       input.onchange = (e: any) => {
         const file = e.target?.files?.[0];

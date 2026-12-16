@@ -1,5 +1,13 @@
 import { db } from '../../db/db.js';
 import { CreateCalendarEventDto, UpdateCalendarEventDto } from './calendar.dto.js';
+import { sipsService } from '../work/sips.service.js';
+import { workRepository } from '../work/work.repository.js';
+import { notesRepository } from '../notes/notes.repository.js';
+
+function getLocalTodayString(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 export const calendarRepository = {
   async getEventsByDate(userId: string, dateStr: string) {
@@ -106,6 +114,191 @@ export const calendarRepository = {
       // Ignore if table not created
     }
 
+    // 7. Important Work Items (Auto-synced from SIPS, Work Tasks, Invoices, Deals & Work Notes)
+    const todayStr = getLocalTodayString();
+    const isToday = dateStr === todayStr;
+
+    try {
+      // 7a. Work Project Tasks & SIPS Milestones with matching due_date
+      const [projTasks, sipsDueTasks] = await Promise.all([
+        db.query(
+          `SELECT t.id, t.title, t.created_at, p.name as project_name
+           FROM work_project_tasks t
+           JOIN work_projects p ON p.id = t.project_id
+           WHERE t.is_completed = false AND t.due_date IS NOT NULL AND t.due_date::date = $1::date`,
+          [dateStr]
+        ),
+        workRepository.getAllDueSipsMilestones(dateStr),
+      ]);
+
+      const combinedMilestones = [
+        ...projTasks.map((pt: any) => ({
+          id: `work-task-${pt.id}`,
+          title: pt.title,
+          projectName: pt.project_name,
+          created_at: pt.created_at,
+        })),
+        ...sipsDueTasks.map((sm) => ({
+          id: `work-sips-ms-${sm.id}`,
+          title: sm.title,
+          projectName: 'SIPS Site Milestone',
+          created_at: undefined,
+        })),
+      ];
+
+      const milestoneHours = [9, 11, 18, 19, 20];
+      combinedMilestones.forEach((pt, idx) => {
+        const hour = milestoneHours[idx] ?? 20;
+        addEventSafely({
+          id: pt.id,
+          user_id: userId,
+          date: dateStr,
+          start_time: `${String(hour).padStart(2, '0')}:00`,
+          end_time: `${String(hour).padStart(2, '0')}:45`,
+          title: `📌 ${pt.title}`,
+          subtitle: `Project Milestone · ${pt.projectName}`,
+          detail: `Due on ${dateStr} for ${pt.projectName}`,
+          cat: 'peach',
+          kind: 'work',
+          source: 'work_task',
+          status: 'active',
+          created_at: pt.created_at,
+        });
+      });
+
+      // 7b. Unpaid Work Invoices (due on this date, OR overdue shown on Today)
+      const invoices = await workRepository.getInvoices();
+      const dueOrOverdueInvoices = invoices.filter((inv) => {
+        if (inv.status === 'paid') return false;
+        const dueStr = String(inv.due_date || '').slice(0, 10);
+        return dueStr === dateStr || (isToday && inv.status === 'overdue');
+      });
+      dueOrOverdueInvoices.forEach((inv, idx) => {
+        const slotHour = 12 + idx;
+        addEventSafely({
+          id: `work-inv-${inv.id}`,
+          user_id: userId,
+          date: dateStr,
+          start_time: `${String(slotHour).padStart(2, '0')}:00`,
+          end_time: `${String(slotHour).padStart(2, '0')}:45`,
+          title: `💰 Collect ${inv.invoice_number} · ${inv.client_name}`,
+          subtitle: `${inv.amount} · ${inv.vertical} (${inv.status.toUpperCase()})`,
+          detail: `Invoice ${inv.invoice_number} for ${inv.client_name} (${inv.amount}). Status: ${inv.status}.`,
+          cat: 'peach',
+          kind: 'finance',
+          source: 'work_task',
+          status: 'active',
+        });
+      });
+
+      // 7c. On Today: SIPS Infra Review Block + High-Stage Sales Follow-ups + Work Action Backlog
+      if (isToday) {
+        const [sipsMetrics, sipsProjects, deals, dbSignals, workNotes] = await Promise.all([
+          sipsService.getSummaryMetrics(),
+          sipsService.getProjects(),
+          workRepository.getDeals(),
+          workRepository.getEASignals(),
+          notesRepository.getNotes({ area: 'Work' }),
+        ]);
+
+        if (sipsMetrics && sipsMetrics.activeProjects > 0) {
+          const activeNames = sipsProjects
+            .filter((p) => p.status !== 'completed')
+            .slice(0, 6)
+            .map((p) => `• ${p.name} (${p.progress}%${p.budget && p.budget !== '₹0' ? ` · ${p.budget}` : ''})`)
+            .join('\n');
+
+          addEventSafely({
+            id: `work-sips-review-${dateStr}`,
+            user_id: userId,
+            date: dateStr,
+            start_time: '10:00',
+            end_time: '10:45',
+            title:
+              sipsMetrics.delayedProjects > 0
+                ? `🏗️ SIPS Infra Review (${sipsMetrics.delayedProjects} past schedule)`
+                : `🏗️ SIPS Active Sites Check (${sipsMetrics.activeProjects} sites)`,
+            subtitle: `${sipsMetrics.totalValueDisplay} live portfolio · SIPS Supabase`,
+            detail: `Active infrastructure sites on SIPS:\n${activeNames}`,
+            cat: 'peach',
+            kind: 'work',
+            source: 'work_task',
+            status: 'active',
+          });
+        }
+
+        // High-stage active deals (proposal / negotiation)
+        const priorityDeals = deals.filter((d) => d.stage === 'negotiation' || d.stage === 'proposal');
+        priorityDeals.slice(0, 2).forEach((deal, idx) => {
+          const dealHour = 13 + idx;
+          addEventSafely({
+            id: `work-deal-${deal.id}`,
+            user_id: userId,
+            date: dateStr,
+            start_time: `${String(dealHour).padStart(2, '0')}:00`,
+            end_time: `${String(dealHour).padStart(2, '0')}:45`,
+            title: `🤝 Follow-up: ${deal.client_name}`,
+            subtitle: `${deal.deal_value} · Stage: ${deal.stage.toUpperCase()}`,
+            detail: deal.next_action || `Follow up with ${deal.contact_person || deal.client_name}`,
+            cat: 'purple',
+            kind: 'work',
+            source: 'work_task',
+            status: 'active',
+          });
+        });
+
+        // Unresolved high-priority Work Signals + recent Work Voice Note MoM Actions
+        const resolvedSynthetic = new Set(workRepository.getResolvedSyntheticIds());
+        const importantActions: Array<{ id: string; title: string; subtitle: string; detail: string }> = [];
+
+        for (const sig of dbSignals.filter((s) => !s.is_resolved && s.priority === 'high')) {
+          importantActions.push({
+            id: `work-sig-${sig.id}`,
+            title: `⚡ ${sig.title}`,
+            subtitle: `Priority Work Signal · ${sig.source}`,
+            detail: sig.description,
+          });
+        }
+
+        for (const n of (workNotes || []).slice(0, 4)) {
+          if (Array.isArray(n.mom_data?.actions)) {
+            for (const act of n.mom_data.actions) {
+              if (!act?.task) continue;
+              const synId = `sig-note-${n.id}-${encodeURIComponent(act.task.slice(0, 15))}`;
+              if (!resolvedSynthetic.has(synId)) {
+                importantActions.push({
+                  id: `work-note-${synId}`,
+                  title: `📌 ${act.task}`,
+                  subtitle: `Work Note Action · ${act.assignee || 'Self'} (${act.due || 'Due'})`,
+                  detail: `From voice meeting note: "${n.title}"`,
+                });
+              }
+            }
+          }
+        }
+
+        importantActions.slice(0, 3).forEach((act, idx) => {
+          const slotHour = 15 + idx;
+          addEventSafely({
+            id: act.id,
+            user_id: userId,
+            date: dateStr,
+            start_time: `${String(slotHour).padStart(2, '0')}:00`,
+            end_time: `${String(slotHour).padStart(2, '0')}:45`,
+            title: act.title,
+            subtitle: act.subtitle,
+            detail: act.detail,
+            cat: 'green',
+            kind: 'work',
+            source: 'work_task',
+            status: 'active',
+          });
+        });
+      }
+    } catch (wErr) {
+      console.warn('[CalendarRepo] Work auto-sync skipped:', wErr);
+    }
+
     // Sort chronologically by start_time
     events.sort((a, b) => (a.start_time || '').localeCompare(b.start_time || ''));
     return events;
@@ -148,6 +341,102 @@ export const calendarRepository = {
       for (const r of taskRows) incrementCount(r.day, Number(r.count || 0));
     } catch (e) {
       console.warn('[CalendarRepo] getMonthCounts taskRows error:', e);
+    }
+
+    try {
+      const proposalRows = await db.query(
+        `SELECT created_at::date::text as day, COUNT(*) as count
+         FROM proposals
+         WHERE (user_id = $1 OR user_id = '00000000-0000-0000-0000-000000000000')
+           AND status != 'dismissed'
+           AND created_at::date >= $2::date AND created_at::date <= $3::date
+         GROUP BY created_at::date`,
+        [userId, startPattern, endPattern]
+      );
+      for (const r of proposalRows) incrementCount(r.day, Number(r.count || 0));
+    } catch (e) {
+      // Ignore
+    }
+
+    try {
+      const emailRows = await db.query(
+        `SELECT e.received_at::date::text as day, COUNT(*) as count
+         FROM emails e
+         JOIN email_accounts a ON a.id = e.account_id
+         WHERE a.user_id = $1 AND e.kind = 'meeting'
+           AND (e.is_archived IS FALSE OR e.is_archived IS NULL)
+           AND e.id NOT IN (SELECT email_id FROM proposals WHERE email_id IS NOT NULL)
+           AND e.received_at::date >= $2::date AND e.received_at::date <= $3::date
+         GROUP BY e.received_at::date`,
+        [userId, startPattern, endPattern]
+      );
+      for (const r of emailRows) incrementCount(r.day, Number(r.count || 0));
+    } catch (e) {
+      // Ignore
+    }
+
+    try {
+      const notesRows = await db.query(
+        `SELECT created_at::date::text as day, COUNT(*) as count
+         FROM notes
+         WHERE (user_id = $1 OR user_id = '00000000-0000-0000-0000-000000000000')
+           AND (source_type = 'voice_meeting' OR mom_data IS NOT NULL)
+           AND created_at::date >= $2::date AND created_at::date <= $3::date
+         GROUP BY created_at::date`,
+        [userId, startPattern, endPattern]
+      );
+      for (const r of notesRows) incrementCount(r.day, Number(r.count || 0));
+    } catch (e) {
+      // Ignore
+    }
+
+    try {
+      const workTaskRows = await db.query(
+        `SELECT due_date::date::text as day, COUNT(*) as count
+         FROM work_project_tasks
+         WHERE is_completed = false AND due_date IS NOT NULL
+           AND due_date::date >= $1::date AND due_date::date <= $2::date
+         GROUP BY due_date::date`,
+        [startPattern, endPattern]
+      );
+      for (const row of workTaskRows) incrementCount(row.day, Number(row.count || 0));
+    } catch (e) {
+      // Ignore when Work tables are unavailable.
+    }
+
+    try {
+      const sipsMilestoneRows = await db.query(
+        `SELECT due_date::date::text as day, COUNT(*) as count
+         FROM work_sips_milestones
+         WHERE is_completed = false AND due_date IS NOT NULL
+           AND due_date::date >= $1::date AND due_date::date <= $2::date
+         GROUP BY due_date::date`,
+        [startPattern, endPattern]
+      );
+      for (const row of sipsMilestoneRows) incrementCount(row.day, Number(row.count || 0));
+    } catch (e) {
+      // Ignore when SIPS tables are unavailable.
+    }
+
+    try {
+      const invoices = await workRepository.getInvoices();
+      for (const invoice of invoices) {
+        if (invoice.status === 'paid' || !invoice.due_date) continue;
+        const dueDate = String(invoice.due_date).slice(0, 10);
+        if (dueDate >= startPattern && dueDate <= endPattern) incrementCount(dueDate);
+      }
+    } catch (e) {
+      // Ignore when Work invoices are unavailable.
+    }
+
+    const todayStr = getLocalTodayString();
+    if (todayStr >= startPattern && todayStr <= endPattern) {
+      try {
+        const todayEvents = await this.getEventsByDate(userId, todayStr);
+        counts[todayStr] = Math.max(counts[todayStr] || 0, todayEvents.length);
+      } catch (e) {
+        // Ignore when today's events are unavailable.
+      }
     }
 
     return counts;

@@ -23,6 +23,9 @@ const envSchema = z.object({
   SIPS_SUPABASE_KEY: z.string().optional().default('sb_publishable_yLXE201tGNBWp4H49FdIlQ_OICGk29t'),
   SIPS_EMAIL: z.string().optional().default('admin@kindersports.in'),
   SIPS_PASSWORD: z.string().optional().default('Admin@2026'),
+  AMADEUS_CLIENT_ID: z.string().optional(),
+  AMADEUS_CLIENT_SECRET: z.string().optional(),
+  AMADEUS_BASE_URL: z.string().url().default('https://test.api.amadeus.com'),
 });
 
 export const env = envSchema.parse(process.env);

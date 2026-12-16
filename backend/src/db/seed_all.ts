@@ -3,17 +3,37 @@ import { db } from './db.js';
 export async function seedAllData() {
   console.log('[SeedAll] Verifying and seeding initial data across all modules...');
 
-  // 1. Ensure schema migrations for Email Unwanted Clean-up
+  // 1. Seed Calendar Events with 5 Health & Life Rhythm Categories (if empty)
   try {
-    await db.query(`
-      ALTER TABLE emails ADD COLUMN IF NOT EXISTS is_unwanted BOOLEAN DEFAULT FALSE;
-      ALTER TABLE emails ADD COLUMN IF NOT EXISTS unwanted_reason TEXT;
-    `);
-  } catch (err) {
-    console.warn('[SeedAll] emails unwanted columns migration notice:', err);
-  }
+    const calCount = await db.queryOne('SELECT COUNT(*) as count FROM calendar_events');
+    if (Number(calCount?.count || 0) === 0) {
+      console.log('[SeedAll] Seeding calendar events with Health & Life rhythm...');
+      const todayStr = new Date().toISOString().split('T')[0];
+      const calEvents = [
+        ['💧 Morning Gut Hydration & Thyroid / Meds', '500 ml warm water on empty stomach', '06:30', '06:45', 'green', 'health', 'Drink 500 ml warm water for gut activation and metabolism reset'],
+        ['🏃 Interval Cadence Run (6 km)', 'Target HR 142–155 bpm · 6x800m repeats', '07:00', '08:00', 'green', 'health', '6x800m repeats with 90s float recovery · Focus on 176+ SPM cadence'],
+        ['🍳 Post-Workout Breakfast (28g Protein)', '420 kcal · Moong Salad + Eggs/Tofu + Coconut Water', '08:30', '09:15', 'peach', 'health', 'High protein post-workout fuel window. Replenishes glycogen and repairs muscle tissue'],
+        ['💊 Daily Multivitamin & Omega-3', 'Essential micronutrients & joint recovery', '09:15', '09:30', 'purple', 'health', 'Prescription ℞ Daily Vitamin & Joint Mobility formulation'],
+        ['💼 AKC Season Planning & Executive Focus', 'KinderSports · Deep work block', '10:00', '11:00', 'gray', 'work', 'Key milestones, school schedules & coach alignment'],
+        ['🩺 Dr. NRYN AI Diagnostic Review', 'Cardiovascular & Vitals trend check', '11:30', '12:00', 'purple', 'health', 'Clinical health status audit review & training readiness check'],
+        ['🥗 Balanced Lunch (Low Glycemic)', 'Multigrain Roti, Dal Tadka, Spinach Palak & Cucumber Raita', '01:00', '01:45', 'peach', 'health', 'Low glycemic index meal prevents afternoon glucose crashes and optimizes focus'],
+        ['🍵 Afternoon Hydration & Green Tea', '750 ml water / Lemon Green Tea & roasted chana', '03:30', '03:50', 'green', 'health', 'Electrolyte rehydration and antioxidant boost'],
+        ['🧘 Restorative Yoga & Pranayama', 'Supta Baddha Konasana + Anulom Vilom (15 min)', '06:30', '07:15', 'green', 'spirit', 'Post-desk spinal decompression and autonomic nervous system downshift'],
+        ['🍲 Light Recovery Dinner (Sleep Prep)', 'Steamed vegetables, lentils & warm turmeric soup', '08:00', '08:45', 'peach', 'health', 'Finished 3 hours before sleep to maximize deep sleep and morning resting HR recovery'],
+        ['🌙 Digital Sunset & Sleep Wind-down', 'Screen-free relaxation · 7h+ Sleep Target', '09:30', '10:00', 'gray', 'spirit', 'Room temperature 20°C, zero blue light, preparing for 7h optimal recovery sleep'],
+      ];
 
-  // Note: Calendar events are left clean (no dummy data) - real events come from Google Calendar sync, email proposals, or user creation.
+      for (const e of calEvents) {
+        await db.query(
+          `INSERT INTO calendar_events (user_id, date, title, subtitle, start_time, end_time, cat, kind, detail, source, status)
+           VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, $4, $5, $6, $7, $8, 'local', 'active')`,
+          [todayStr, e[0], e[1], e[2], e[3], e[4], e[5], e[6]]
+        );
+      }
+    }
+  } catch (err) {
+    console.warn('[SeedAll] calendar events seed skipped:', err);
+  }
 
   // 2. Seed Notes (if empty)
   try {

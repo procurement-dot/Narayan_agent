@@ -55,7 +55,7 @@ interface WorkState {
     tasks?: string[];
   }) => Promise<void>;
   toggleTask: (projectId: string, taskId: string) => Promise<void>;
-  addTask: (projectId: string, title: string) => Promise<void>;
+  addTask: (projectId: string, title: string, dueDate?: string) => Promise<void>;
   createInvoice: (payload: {
     invoice_number: string;
     client_name: string;
@@ -64,7 +64,23 @@ interface WorkState {
     due_date: string;
     status?: 'pending' | 'overdue' | 'paid';
   }) => Promise<void>;
-  sendPaymentReminder: (invoiceId: string) => Promise<string>;
+  updateInvoice: (
+    invoiceId: string,
+    payload: {
+      invoice_number?: string;
+      client_name?: string;
+      vertical?: string;
+      amount?: string;
+      due_date?: string;
+      status?: 'pending' | 'overdue' | 'paid';
+    }
+  ) => Promise<void>;
+  deleteInvoice: (invoiceId: string) => Promise<void>;
+  sendPaymentReminder: (invoiceId: string) => Promise<{
+    messageDraft: string;
+    status: string;
+  }>;
+  updateInvoiceStatus: (invoiceId: string, status: WorkInvoice['status']) => Promise<void>;
   createDeal: (payload: {
     client_name: string;
     deal_value: string;
@@ -72,6 +88,17 @@ interface WorkState {
     contact_person?: string;
     notes?: string;
     next_action?: string;
+  }) => Promise<void>;
+  updateDealStage: (dealId: string, stage: WorkDeal['stage']) => Promise<void>;
+  logAttendance: (payload: {
+    total_staff: number;
+    present_count: number;
+    departments?: Array<{ name: string; count: number }>;
+  }) => Promise<void>;
+  createHRTicket: (payload: {
+    title: string;
+    detail?: string;
+    tag?: string;
   }) => Promise<void>;
   resolveHRTicket: (ticketId: string) => Promise<void>;
   resolveEASignal: (signalId: string) => Promise<void>;
@@ -91,22 +118,7 @@ const defaultExternalApps: WorkExternalApp[] = [
       activeProjects: 0,
       onTrack: 0,
       delayed: 0,
-      latestUpdate: 'Live portal connected · Tap Launch below',
-    },
-    is_active: true,
-  },
-  {
-    id: 'ext-second',
-    name: 'Enterprise Operations & Asset Manager',
-    app_key: 'second_app',
-    subtitle: 'Field equipment, turf inventory and supplier billing',
-    tag: 'Operations ERP',
-    deploy_url: '',
-    status: 'connected',
-    summary_metrics: {
-      activeModules: 0,
-      pendingApprovals: 0,
-      latestUpdate: 'Paste your deployed link to connect live',
+      latestUpdate: 'Connecting to live Supabase pulse...',
     },
     is_active: true,
   },
@@ -139,9 +151,14 @@ export const useWorkStore = create<WorkState>((set, get) => ({
       set({ isLoading: true });
       const data = await workApi.getOverview();
       if (data) {
+        const currentProjects = get().projects;
+        const nextProjects =
+          data.projects && data.projects.length >= currentProjects.length
+            ? data.projects
+            : currentProjects;
         set({
           overviewData: data,
-          projects: data.projects || [],
+          projects: nextProjects,
           externalApps: data.externalApps?.length ? data.externalApps : get().externalApps,
           eaSignals: data.eaSignals || [],
         });
@@ -255,14 +272,15 @@ export const useWorkStore = create<WorkState>((set, get) => ({
     }
   },
 
-  addTask: async (projectId, title) => {
+  addTask: async (projectId, title, dueDate) => {
     try {
-      const updated = await workApi.addTask(projectId, title);
+      const updated = await workApi.addTask(projectId, title, dueDate);
       if (updated) {
         set((state) => ({
           projects: state.projects.map((p) => (p.id === projectId ? updated : p)),
           selectedProject: state.selectedProject?.id === projectId ? updated : state.selectedProject,
         }));
+        get().fetchOverview();
       }
     } catch (e) {
       console.warn('addTask error:', e);
@@ -284,6 +302,32 @@ export const useWorkStore = create<WorkState>((set, get) => ({
     }
   },
 
+  updateInvoice: async (invoiceId, payload) => {
+    try {
+      const updated = await workApi.updateInvoice(invoiceId, payload);
+      if (updated) {
+        set((state) => ({
+          invoices: state.invoices.map((i) => (i.id === invoiceId ? updated : i)),
+        }));
+        await Promise.all([get().fetchFinance(), get().fetchOverview()]);
+      }
+    } catch (e) {
+      console.warn('updateInvoice error:', e);
+    }
+  },
+
+  deleteInvoice: async (invoiceId) => {
+    set((state) => ({
+      invoices: state.invoices.filter((i) => i.id !== invoiceId),
+    }));
+    try {
+      await workApi.deleteInvoice(invoiceId);
+      await Promise.all([get().fetchFinance(), get().fetchOverview()]);
+    } catch (e) {
+      console.warn('deleteInvoice error:', e);
+    }
+  },
+
   sendPaymentReminder: async (invoiceId) => {
     try {
       const res = await workApi.sendPaymentReminder(invoiceId);
@@ -292,9 +336,30 @@ export const useWorkStore = create<WorkState>((set, get) => ({
           inv.id === invoiceId ? { ...inv, reminder_sent_at: new Date().toISOString() } : inv
         ),
       }));
-      return res.status;
+      return {
+        messageDraft: res.messageDraft,
+        status: res.status,
+      };
     } catch (e: any) {
-      return 'Payment reminder generated and queued.';
+      const inv = get().invoices.find((i) => i.id === invoiceId);
+      return {
+        messageDraft: inv
+          ? `Dear ${inv.client_name} Team,\n\nGentle reminder for invoice *${inv.invoice_number}* of *${inv.amount}* due on ${String(inv.due_date).slice(0, 10)}.\n\nWarm regards,\nKinderSports Management`
+          : 'Gentle reminder regarding your pending invoice.',
+        status: 'Reminder draft prepared',
+      };
+    }
+  },
+
+  updateInvoiceStatus: async (invoiceId, status) => {
+    set((state) => ({
+      invoices: state.invoices.map((inv) => (inv.id === invoiceId ? { ...inv, status } : inv)),
+    }));
+    try {
+      await workApi.updateInvoiceStatus(invoiceId, status);
+      await Promise.all([get().fetchFinance(), get().fetchOverview()]);
+    } catch (e) {
+      console.warn('updateInvoiceStatus error:', e);
     }
   },
 
@@ -313,6 +378,42 @@ export const useWorkStore = create<WorkState>((set, get) => ({
     }
   },
 
+  updateDealStage: async (dealId, stage) => {
+    set((state) => ({
+      deals: state.deals.map((d) => (d.id === dealId ? { ...d, stage } : d)),
+    }));
+    try {
+      await workApi.updateDealStage(dealId, stage);
+      await Promise.all([get().fetchSales(), get().fetchOverview()]);
+    } catch (e) {
+      console.warn('updateDealStage error:', e);
+    }
+  },
+
+  logAttendance: async (payload) => {
+    try {
+      const teamOps = await workApi.logAttendance(payload);
+      if (teamOps) {
+        set({ teamOps });
+        await get().fetchOverview();
+      }
+    } catch (e) {
+      console.warn('logAttendance error:', e);
+    }
+  },
+
+  createHRTicket: async (payload) => {
+    try {
+      const teamOps = await workApi.createHRTicket(payload);
+      if (teamOps) {
+        set({ teamOps });
+        await get().fetchOverview();
+      }
+    } catch (e) {
+      console.warn('createHRTicket error:', e);
+    }
+  },
+
   resolveHRTicket: async (ticketId) => {
     set((state) => {
       if (!state.teamOps) return state;
@@ -328,6 +429,7 @@ export const useWorkStore = create<WorkState>((set, get) => ({
 
     try {
       await workApi.resolveHRTicket(ticketId);
+      await get().fetchOverview();
     } catch (e) {
       console.warn('resolveHRTicket error:', e);
     }

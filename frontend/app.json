@@ -2,7 +2,7 @@
   "expo": {
     "name": "NRYN",
     "slug": "nryn-mobile",
-    "version": "1.0.0",
+    "version": "1.0.9",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -23,6 +23,7 @@
     },
     "android": {
       "package": "com.nryn.mobile",
+      "versionCode": 10,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#405e51"
@@ -33,6 +34,12 @@
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.READ_SMS",
         "android.permission.RECEIVE_SMS",
+        "android.permission.WAKE_LOCK",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE",
         "android.permission.CAMERA",
         "android.permission.BLUETOOTH",
         "android.permission.BLUETOOTH_ADMIN",

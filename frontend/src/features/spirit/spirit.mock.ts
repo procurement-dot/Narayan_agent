@@ -1,37 +1,132 @@
-import { StillnessPractice } from './spirit.types';
+import { StillnessPractice, Tradition } from './spirit.types';
+
+export const TRADITIONS_LIST: Tradition[] = [
+  // Spiritual Masters
+  {
+    id: 'krishnamurti',
+    name: 'J. Krishnamurti',
+    category: 'spiritual',
+    granth: 'Freedom from the Known',
+    subtitle: 'चॉईसलेस अवेअरनेस व मनाचे थेट निरीक्षण',
+    icon: '🪞',
+    description: 'कोणतीही तुलना न करता स्वतःच्या मनाचे, भीतीचे आणि विचारांचे तटस्थ साक्षी होणे.',
+  },
+  {
+    id: 'osho',
+    name: 'Osho',
+    category: 'spiritual',
+    granth: 'विज्ञान भैरव तंत्र (Book of Secrets)',
+    subtitle: 'साक्षीभाव व ध्यानाची सहजता',
+    icon: '🪷',
+    description: 'जीवनाचा व भावनांचा संपूर्ण स्वीकार; श्वास आणि दोन विचारांमधील शांततेचा शोध.',
+  },
+  {
+    id: 'ashtavakra',
+    name: 'Sage Ashtavakra',
+    category: 'spiritual',
+    granth: 'अष्टावक्र गीता (विशुद्ध अद्वैत)',
+    subtitle: 'तत्काळ मुक्ती व चैतन्य स्वरूप',
+    icon: '⚡',
+    description: 'तू देह किंवा मन नाहीस; तू या क्षणी मुक्त, अलिप्त आणि साक्षी चैतन्य आहेस.',
+  },
+  {
+    id: 'buddha',
+    name: 'Gautam Buddha',
+    category: 'spiritual',
+    granth: 'धम्मपद (Dhammapada & Vipassana)',
+    subtitle: 'अनित्य जाणीव व मध्यम मार्ग',
+    icon: '☸️',
+    description: 'सर्व काही क्षणभंगुर आहे (अनिच्च); तृष्णा आणि द्वेषापासून मुक्ती म्हणजे शांती.',
+  },
+  {
+    id: 'patanjali',
+    name: 'Maharishi Patanjali',
+    category: 'spiritual',
+    granth: 'योग सूत्र (Yoga Sutras)',
+    subtitle: 'चित्तवृत्ती निरोध व समाधी',
+    icon: '🧘‍♂️',
+    description: 'मनाच्या चंचल लहरी शांत झाल्यावर साक्षात द्रष्टा स्वतःच्या स्वरूपात स्थिर होतो.',
+  },
+  {
+    id: 'rumi',
+    name: 'Mawlana Rumi',
+    category: 'spiritual',
+    granth: 'मसनवी (The Masnavi)',
+    subtitle: 'सूफी प्रेम व ईश्वरी समर्पण',
+    icon: '🕊️',
+    description: 'हृदयाची वेदना हीच ती जागा आहे जिथून ईश्वरी प्रकाश आत प्रवेश करतो.',
+  },
+
+  // Vedic Astro & Karmic Granthas
+  {
+    id: 'parashara',
+    name: 'Maharishi Parashara',
+    category: 'astro',
+    granth: 'बृहत् पराशर होराशास्त्र (BPHS)',
+    subtitle: 'नवग्रह ऊर्जा व प्रारब्ध कर्म',
+    icon: '☀️',
+    description: 'ग्रह हे केवळ कर्माचे आरसे आहेत; सात्त्विक आचरण व संयमाने ग्रहांची ऊर्जा अनुकूल होते.',
+  },
+  {
+    id: 'bhrigu',
+    name: 'Maharishi Bhrigu',
+    category: 'astro',
+    granth: 'भृगु संहिता (Bhrigu Samhita)',
+    subtitle: 'ऋणानुबंध व कर्मशुद्धी',
+    icon: '📜',
+    description: 'जीवनातील नाती व संकटे म्हणजे जुन्या कर्म-ऋणांची फेड; क्षमा आणि सेवेने ऋणमुक्त व्हा.',
+  },
+  {
+    id: 'jaimini',
+    name: 'Maharishi Jaimini',
+    category: 'astro',
+    granth: 'जैमिनी उपदेश सूत्र (Jaimini Sutras)',
+    subtitle: 'आत्मकारक व जीवनाचा खरा उद्देश',
+    icon: '🧭',
+    description: 'आत्म्याला अहंकारमुक्त करण्यासाठी ग्रह विशिष्ट आव्हाने देतात; स्वधर्माचे पालन हाच उपाय.',
+  },
+  {
+    id: 'prashna',
+    name: 'Prashna Marga',
+    category: 'astro',
+    granth: 'प्रश्न मार्ग व फलदीपिका',
+    subtitle: 'तत्कालीन ग्रह ऊर्जा व निर्णय विवेक',
+    icon: '🪐',
+    description: 'प्रश्नाच्या क्षणी मनाची स्थिती ग्रहांचे प्रतिबिंब असते; आधी मन शांत करा, मग निर्णय घ्या.',
+  },
+];
 
 export const STILLNESS_PRACTICES: StillnessPractice[] = [
   {
+    id: 'breath-gap',
     name: 'The turn between breaths',
     duration: '3 min',
     desc: 'Notice the natural stillness after an exhale. Do not hold or force the breath.',
     guide: 'Let breathing be natural. Gently notice the tiny transition when one breath ends and another begins.',
+    theme: 'breath',
   },
   {
+    id: 'listen-sound',
     name: 'Listening without naming',
     duration: '5 min',
     desc: 'Hear sounds as they arise, without searching for their source or making a story.',
     guide: 'Hear the nearest sound, then the farthest. Notice listening itself, without choosing one sound.',
+    theme: 'sound',
   },
   {
+    id: 'witness-thought',
     name: 'Witness a passing thought',
     duration: '5 min',
     desc: 'Recognize a thought as an event in awareness rather than an order to follow.',
     guide: 'When a thought comes, acknowledge it gently. Watch how it appears, changes and dissolves.',
+    theme: 'witness',
   },
   {
+    id: 'pause-action',
     name: 'Pause before response',
     duration: '2 min',
     desc: 'A short awareness practice before a difficult conversation or decision.',
     guide: 'Feel the feet, the breath and the body. Notice the urge to respond. Allow one moment of space.',
+    theme: 'presence',
   },
-];
-
-export const TEACHERS_LIST = [
-  'J. Krishnamurti',
-  'Osho',
-  'Ashtavakra',
-  'Buddha / Buddhist traditions',
-  'Rumi / Sufi tradition',
-  'Jesus / Contemplative tradition',
 ];
