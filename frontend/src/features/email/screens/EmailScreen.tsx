@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View, Platform, AppState, Linking, DeviceEventEmitter, NativeModules, TouchableOpacity } from 'react-native';
 import { Card } from '../../../shared/components/Card';
 import { useToast } from '../../../shared/components/Toast';
 import { useNavigationStore } from '../../navigation/navigation.store';
@@ -16,7 +16,10 @@ import { EmailTabs } from '../components/EmailTabs';
 import { ProposalSheet } from '../components/ProposalSheet';
 import { SourceActionsCard } from '../components/SourceActionsCard';
 import { TrustFooter } from '../components/TrustFooter';
-import { EmailConnectionBar } from '../components/EmailConnectionBar';
+import { EmailFilterPills } from '../components/EmailFilterPills';
+import { UnwantedCleanUpBanner } from '../components/UnwantedCleanUpBanner';
+import { NotificationsSheet } from '../../calendar/components/NotificationsSheet';
+import { useCalendarStore } from '../../calendar/calendar.store';
 
 export const EmailScreen: React.FC = () => {
   const { showToast } = useToast();
@@ -45,6 +48,11 @@ export const EmailScreen: React.FC = () => {
     sendReply,
     syncEmails,
     isConnected,
+    selectedAccountEmail,
+    setSelectedAccountEmail,
+    selectedUnwantedIds,
+    toggleSelectUnwanted,
+    trashEmail,
   } = useEmailUiStore();
 
   // Load initial data and run real-time auto-sync
@@ -52,6 +60,8 @@ export const EmailScreen: React.FC = () => {
     checkOAuthStatus();
     fetchSummary();
     fetchEmails();
+    useCalendarStore.getState().fetchNotifications();
+    useCalendarStore.getState().fetchNotificationsCount();
 
     // Instant silent sync on mount
     syncEmails({ silent: true }).catch(() => {});
@@ -67,27 +77,83 @@ export const EmailScreen: React.FC = () => {
         .catch(() => {});
     }, 10000);
 
-    // Auto-sync when user returns/focuses on the browser tab
+    // Refresh when app comes back to foreground (e.g. after OAuth redirect on mobile)
+    const appStateSub = AppState.addEventListener('change', async (nextState) => {
+      if (nextState === 'active') {
+        checkOAuthStatus();
+        fetchSummary();
+        fetchEmails();
+        syncEmails({ silent: true }).catch(() => {});
+
+        // Auto-detect OAuth link if user copied it from Chrome address bar
+        if (Platform.OS === 'android' && NativeModules.OAuthServer?.getClipboardText && !isConnected) {
+          try {
+            const clip: string = await NativeModules.OAuthServer.getClipboardText();
+            if (clip && (clip.includes('code=') || clip.includes('/api/email/oauth/callback'))) {
+              showToast('OAuth link detected from clipboard! Connecting...', 'info');
+              await useEmailUiStore.getState().connectWithCode(clip);
+              showToast('Gmail connected successfully!', 'success');
+            }
+          } catch {}
+        }
+      }
+    });
+
+    // Handle in-app OAuth server event
+    const oAuthSub = DeviceEventEmitter.addListener('onOAuthCodeReceived', async (event: any) => {
+      showToast('Gmail authorization received! Connecting...', 'info');
+      try {
+        if (event && event.code) {
+          await useEmailUiStore.getState().connectWithCode(event.code);
+        }
+      } catch {}
+      setTimeout(async () => {
+        await checkOAuthStatus();
+        await fetchSummary();
+        await fetchEmails();
+        await syncEmails({ silent: false }).catch(() => {});
+      }, 800);
+    });
+
+    // Handle deep-link return from Google OAuth
+    const linkingSub = Linking.addEventListener('url', (event) => {
+      if (event.url.includes('email') || event.url.includes('connected')) {
+        checkOAuthStatus();
+        fetchSummary();
+        fetchEmails();
+        syncEmails({ silent: true }).catch(() => {});
+      }
+    });
+
+    // Auto-sync when user returns/focuses on the browser tab (web)
     const handleFocus = () => {
       syncEmails({ silent: true }).catch(() => {});
     };
 
-    if (typeof window !== 'undefined' && window.addEventListener) {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.addEventListener) {
       window.addEventListener('focus', handleFocus);
     }
 
     return () => {
       clearInterval(pollTimer);
-      if (typeof window !== 'undefined' && window.removeEventListener) {
+      appStateSub.remove();
+      linkingSub.remove();
+      oAuthSub.remove();
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.removeEventListener) {
         window.removeEventListener('focus', handleFocus);
       }
     };
   }, []);
 
-  // Filter emails based on the active tab
+  // Filter emails based on the active tab and selected account
   const displayedEmails = useMemo(() => {
-    return filterByTab(emails, mailTab, mailDrafts);
-  }, [emails, mailTab, mailDrafts]);
+    let list = filterByTab(emails, mailTab, mailDrafts);
+    if (selectedAccountEmail && selectedAccountEmail !== 'all') {
+      const target = selectedAccountEmail.toLowerCase();
+      list = list.filter((e) => !e.accountEmail || e.accountEmail.toLowerCase() === target);
+    }
+    return list;
+  }, [emails, mailTab, mailDrafts, selectedAccountEmail]);
 
   // Active email for detail sheet
   const activeEmail = useMemo(() => {
@@ -121,6 +187,7 @@ export const EmailScreen: React.FC = () => {
       showToast(res.message || 'Reply sent successfully!', 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to send reply', 'warning');
+      throw err;
     }
   };
 
@@ -196,42 +263,49 @@ export const EmailScreen: React.FC = () => {
       <ScrollView
         contentContainerStyle={emailStyles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Header */}
         <EmailHeader onBack={goBack} />
 
-        {/* Gmail OAuth 2.0 Connection Bar */}
-        <EmailConnectionBar />
-
-        {/* Intelligence Summary Card */}
-        <EmailSummaryCard
-          requestsCount={summary.requests}
-          lowSignalCount={summary.lowSignal}
-          onReviewActions={() => openProposal('akc')}
-        />
+        {/* Email Inboxes Filter Pills */}
+        <EmailFilterPills />
 
         {/* Tabs */}
         <EmailTabs activeTab={mailTab} onSelectTab={setMailTab} />
+
+        {/* AI Clean-up Banner for Unwanted Tab */}
+        {mailTab === 'unwanted' && (
+          <UnwantedCleanUpBanner
+            unwantedCount={displayedEmails.length}
+            allUnwantedIds={displayedEmails.map((e) => e.id)}
+          />
+        )}
 
         {/* Email Rows List Card */}
         <Card>
           {displayedEmails.length > 0 ? (
             displayedEmails.map((email, index) => (
               <EmailRow
-                key={email.id}
+                key={`${email.id}-${index}`}
                 email={email}
                 statusOverride={mailStatus[email.id]}
                 isLast={index === displayedEmails.length - 1}
                 onOpen={() => openEmail(email.id)}
+                isSelectable={mailTab === 'unwanted'}
+                isSelected={selectedUnwantedIds.includes(email.id)}
+                onToggleSelect={() => toggleSelectUnwanted(email.id)}
               />
             ))
           ) : (
             <View style={emailStyles.emptyContainer}>
               <Text style={emailStyles.emptyText}>
                 {mailTab === 'priority'
-                  ? 'No action-required requests found in your recent emails. Tap "All email" or "Low signal" above to see all synced messages.'
+                  ? 'No action-required requests found in your recent emails. Tap "All email" above to see all synced messages.'
                   : mailTab === 'meetings'
                   ? 'No meeting requests found. Tap "All email" to view all synced messages.'
+                  : mailTab === 'unwanted'
+                  ? '🎉 No unwanted emails found! Your inbox is completely clean and clutter-free.'
                   : 'Nothing in this view.'}
               </Text>
             </View>
@@ -255,6 +329,12 @@ export const EmailScreen: React.FC = () => {
         onSendReply={handleSendReply}
         onGenerateDraft={handleGenerateDraft}
         onArchive={handleArchive}
+        onTrash={async (emailId) => {
+          openEmail(null);
+          showToast('Moving email to Gmail Trash...', 'info');
+          await trashEmail(emailId);
+          showToast('Email moved to Trash!', 'success');
+        }}
         onReviewAction={handleReviewActionFromMail}
       />
 
@@ -266,6 +346,9 @@ export const EmailScreen: React.FC = () => {
         onDismiss={handleDismissProposal}
         onApprove={handleApproveProposal}
       />
+
+      {/* Approvals Sheet */}
+      <NotificationsSheet />
     </View>
   );
 };

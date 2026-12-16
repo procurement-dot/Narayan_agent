@@ -74,6 +74,32 @@ export const healthController = {
     }
   },
 
+  // Connect Garmin Connect™ Account
+  async connectGarmin(req: Request, res: Response) {
+    try {
+      const { person_name, email, model } = req.body;
+      const result = await healthService.connectGarminAccount(
+        person_name || 'Self',
+        email || 'sir.garmin@gmail.com',
+        model || 'Garmin Forerunner 265'
+      );
+      res.json({ success: true, data: result });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  },
+
+  // Sync Garmin Connect™ Cloud Telemetry
+  async syncGarmin(req: Request, res: Response) {
+    try {
+      const { person_name } = req.body;
+      const result = await healthService.syncGarminCloud(person_name || 'Self');
+      res.json({ success: true, data: result });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  },
+
   // Scan Nearby Bluetooth BLE Devices
   async scanNearbyWearables(req: Request, res: Response) {
     try {
@@ -220,6 +246,16 @@ export const healthController = {
     }
   },
 
+  async syncAllSessionsToCalendar(req: Request, res: Response) {
+    try {
+      const week = req.body?.week ? Number(req.body.week) : undefined;
+      const result = await healthService.syncAllSessionsToCalendar(week);
+      res.json({ success: true, data: result });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  },
+
   // Events
   async listSportsEvents(_req: Request, res: Response) {
     try {
@@ -227,6 +263,24 @@ export const healthController = {
       res.json({ success: true, data: events });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
+    }
+  },
+
+  async syncLiveEvents(_req: Request, res: Response) {
+    try {
+      const result = await healthService.syncLiveSportsEvents();
+      res.json({ success: true, data: result });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  },
+
+  async selectTargetRace(req: Request, res: Response) {
+    try {
+      const result = await healthService.selectTargetRace(req.params.id);
+      res.json({ success: true, data: result });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err.message });
     }
   },
 
@@ -281,6 +335,16 @@ export const healthController = {
       res.status(201).json({ success: true, data: doc });
     } catch (err: any) {
       res.status(400).json({ success: false, error: err.message });
+    }
+  },
+
+  async deleteDocument(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      await healthService.deleteDocument(id);
+      res.json({ success: true, message: 'Document deleted successfully', id });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
     }
   },
 

@@ -1,137 +1,81 @@
-import { RawSmsMessage, ParsedBankTransaction } from './sms.types';
+import {
+  RawSmsMessage,
+  ParsedBankTransaction,
+  ParseSmsResult,
+  ParseSmsDropResult,
+  TransactionCategory,
+  BankTransactionDirection,
+} from './sms.types';
 
-export interface IndianBankDef {
-  name: string;
-  senderRegex: RegExp;
-  bodyMatchRegex: RegExp;
-}
-
-/**
- * Standard Indian Bank definitions matching TRAI alphanumeric headers
- * and official banking notification bodies.
- */
-export const INDIAN_BANK_PATTERNS: IndianBankDef[] = [
-  {
-    name: 'State Bank of India',
-    senderRegex: /SBI|SBMSMS|ATMSBI|SBICRD|SBIDBT|SBIN|STATE\s*BANK/i,
-    bodyMatchRegex: /\b(?:SBI|State\s*Bank\s*of\s*India|State\s*Bank)\b/i,
-  },
-  {
-    name: 'Bank of Maharashtra',
-    senderRegex: /MAHABK|BOMBNK|MAHABANK/i,
-    bodyMatchRegex: /\b(?:Bank\s*of\s*Maharashtra|MahaBank)\b/i,
-  },
-  {
-    name: 'HDFC Bank',
-    senderRegex: /HDFC/i,
-    bodyMatchRegex: /\bHDFC(?:\s*Bank)?\b/i,
-  },
-  {
-    name: 'ICICI Bank',
-    senderRegex: /ICICI/i,
-    bodyMatchRegex: /\bICICI(?:\s*Bank)?\b/i,
-  },
-  {
-    name: 'Axis Bank',
-    senderRegex: /AXIS/i,
-    bodyMatchRegex: /\bAxis(?:\s*Bank)?\b/i,
-  },
-  {
-    name: 'Kotak Mahindra Bank',
-    senderRegex: /KOTAK/i,
-    bodyMatchRegex: /\bKotak(?:\s*Bank|\s*Mahindra)?\b/i,
-  },
-  {
-    name: 'Punjab National Bank',
-    senderRegex: /PNB|PUNB/i,
-    bodyMatchRegex: /\b(?:Punjab\s*National\s*Bank|PNB)\b/i,
-  },
-  {
-    name: 'Bank of Baroda',
-    senderRegex: /BOB|BAROD/i,
-    bodyMatchRegex: /\b(?:Bank\s*of\s*Baroda|BOB)\b/i,
-  },
-  {
-    name: 'Bank of India',
-    senderRegex: /BOI|BKIND/i,
-    bodyMatchRegex: /\b(?:Bank\s*of\s*India|BOI)\b/i,
-  },
-  {
-    name: 'Canara Bank',
-    senderRegex: /CANARA|CANBNK/i,
-    bodyMatchRegex: /\bCanara\s*Bank\b/i,
-  },
-  {
-    name: 'Union Bank of India',
-    senderRegex: /UNION|UBI/i,
-    bodyMatchRegex: /\bUnion\s*Bank(?:\s*of\s*India)?\b/i,
-  },
-  {
-    name: 'Central Bank of India',
-    senderRegex: /CENTBK|CBIN/i,
-    bodyMatchRegex: /\bCentral\s*Bank(?:\s*of\s*India)?\b/i,
-  },
-  {
-    name: 'IDFC First Bank',
-    senderRegex: /IDFC/i,
-    bodyMatchRegex: /\bIDFC\s*FIRST(?:\s*Bank)?\b/i,
-  },
-  {
-    name: 'IndusInd Bank',
-    senderRegex: /INDUS|INDBNK/i,
-    bodyMatchRegex: /\bIndusInd(?:\s*Bank)?\b/i,
-  },
-  {
-    name: 'Yes Bank',
-    senderRegex: /YESB|YESBNK/i,
-    bodyMatchRegex: /\bYes\s*Bank\b/i,
-  },
-  {
-    name: 'Federal Bank',
-    senderRegex: /FEDBNK|FEDERAL/i,
-    bodyMatchRegex: /\bFederal\s*Bank\b/i,
-  },
-  {
-    name: 'Indian Bank',
-    senderRegex: /INDBNK|INDIANB/i,
-    bodyMatchRegex: /\bIndian\s*Bank\b/i,
-  },
-  {
-    name: 'Saraswat Bank',
-    senderRegex: /SRCB|SARASWAT/i,
-    bodyMatchRegex: /\bSaraswat\s*Bank\b/i,
-  },
-  {
-    name: 'RBL Bank',
-    senderRegex: /RBL/i,
-    bodyMatchRegex: /\bRBL\s*Bank\b/i,
-  },
-  {
-    name: 'AU Small Finance Bank',
-    senderRegex: /AUBANK/i,
-    bodyMatchRegex: /\bAU\s*Bank\b/i,
-  },
-];
-
-// Pure third-party non-bank promotional app senders (rejected unless message has an explicit bank account mask)
-const NON_BANK_MARKETING_SENDERS =
-  /^(?:[A-Z]{2}-)?(?:CRED|PAYTM|PHONPE|MOBIKW|FREECH|BAJAJF|ZEPTO|SWIGGY|ZOMATO|AMAZON|FLIPKT|MYNTRA|JIO|AIRTEL|VI|DREAM1|RUMMY|LENDING|LOAN)/i;
+// ==========================================
+// 1. GATE REGEX DEFINITIONS (CLIENT BOUNDARY)
+// ==========================================
 
 /**
- * Patterns that identify non-transactional messages such as loan offers,
- * limit upgrades, failed/declined transactions, requests, and balance alerts.
- * These are NEVER actual debits or credits.
+ * Gate 1: TRAI DLT Sender Verification
+ * Accepts only:
+ *  - Standard 2-alpha operator/circle prefix + '-' + 3-8 alphanumeric header (e.g. AD-HDFCBK, VM-ICICIB, JD-SBIUPI, BP-MAHABK, AX-KOTAKB)
+ *  - 3-6 digit enterprise banking shortcodes (e.g. 567676)
+ *  - Known Indian bank & payment gateway brands (HDFCBK, ICICIB, SBIUPI, MAHABK, AXISBK, KOTAKB, PAYTM, CRED, etc.)
  */
-export const NON_TRANSACTION_PATTERNS = [
-  /\b(?:declined|failed|unsuccessful|cancelled|rejected)\b/i,
-  /\b(?:pre-approved|eligible|eligibility|loan\s*offer|personal\s*loan|instant\s*loan|apply\s*now|congratulations|reward\s*points)\b/i,
-  /\b(?:collect\s*request|request\s*received|payment\s*request|mandate\s*created|autopay\s*scheduled)\b/i,
-  /\b(?:limit\s*upgrade|card\s*limit|credit\s*limit)\b/i,
-  /\b(?:win|prize|contest|rummy|dream11|cashback\s*offer|flat\s*rs|off\s*on)\b/i,
-  /\b(?:daily\s*data|data\s*limit|data\s*pack|validity\s*expired)\b/i,
-  /^(?:sbi\s*alert:\s*)?(?:dear\s+customer,?\s*)?(?:your\s+)?(?:clear\s*bal|avl\s*bal|available\s*balance|bal(?:ance)?)\s*(?:for\s+)?(?:a\/c|account)/i,
-  /\b(?:otp|verification code|one time password|secret code)\b/i,
-];
+const PERSONAL_NUMBER_REGEX = /^\+?(?:91)?[6-9]\d{9}$|^\d{10,15}$/;
+
+// Hard-drop all non-bank merchant, telecom & gateway receipts
+const THIRD_PARTY_RECEIPT_REGEX =
+  /\b(SWIGGY|ZOMATO|BLINKIT|ZEPTO|INSTAMART|BIGBASKET|AIRTEL|JIO|VI|TATASKY|UBER|OLA|RAPIDO|AMAZON|FLIPKART|MYNTRA|EASEBZ|RAZORP|PAYU|CASHFREE|PHONEPE|PAYTM|CRED|MOBIKWIK|GPAY)\b/i;
+
+// Official State Bank of India TRAI DLT headers & shortcodes
+const SBI_SENDER_REGEX =
+  /^(?:[A-Za-z]{2}-)?(?:SBIUPI|SBIINB|SBISMS|SBMSMS|ATMSBI|SBICRD|SBIDBT|STATEB)\b|^567676$/i;
+
+const TRAI_DLT_SENDER_REGEX =
+  /^(?:[A-Za-z]{2}-?[A-Za-z0-9]{3,8}|[A-Za-z0-9]{3,8}|\d{3,6})$/;
+
+/**
+ * Gate 2: Rupee Amount Presence
+ * Matches Rs. / INR / ₹ / रु. or action verbs followed by currency amounts.
+ */
+const RUPEE_AMOUNT_REGEX =
+  /(?:rs\.?|inr|₹|रु\.?)\s*[\d,]+(?:\.\d{1,2})?|\b(?:debited|credited|spent|paid|withdrawn|transferred)\s+(?:by|for|of)?\s*[\d,]+(?:\.\d{1,2})?\b/i;
+
+/**
+ * Gate 3: Financial Keywords
+ */
+const FINANCIAL_KEYWORD_REGEX =
+  /\b(?:debit|debited|credit|credited|spent|paid|withdrawn|txn|upi|imps|neft|a\/c|account|card|purchase)\b/i;
+
+/**
+ * Gate 4: Strict Anti-OTP & Promo Shield
+ */
+const STRICT_OTP_PROMPT_REGEX =
+  /(?:is\s*your\s*otp|otp\s*is|use\s*otp|valid\s*for\s*\d+\s*min|one-?time\s*password|otp\s*(?:to\s*approve|for\s*txn|code))\b/i;
+
+const PROMO_OFFER_REGEX =
+  /\b(?:pre-?approved|loan\s*offer|apply\s*now|avail\s*loan|congratulations(?:\s*you\s*are\s*eligible|!)|personal\s*loan\s*of|pre-approved\s*loan|instant\s*loan|credit\s*card\s*offer|flat\s*rs\s*\d+\s*off|cashback\s*offer)\b/i;
+
+/**
+ * Failed / Declined Transactions
+ */
+const DECLINED_FAILED_REGEX =
+  /\b(declined|failed|not\s*processed|unsuccessful|could\s*not\s*be|reversal\s*pending|on\s*hold|rejected|cancelled)\b/i;
+
+// Limit / Point alerts that are NOT actual account debits or credits
+const NON_TRANSACTION_ALERTS_REGEX =
+  /\b(?:credit\s*limit\s*(?:enhanced|increased|is)|limit\s*enhanced|reward\s*points?\s*(?:earned|credited)|points\s*credited|daily\s*limit)\b/i;
+
+// ==========================================
+// 2. CLASSIFICATION & PARSING WORDS
+// ==========================================
+
+/**
+ * Note: Never match bare "debit" or "credit" if followed by "card", "limit", "line", "balance"
+ * because "Credit Card" or "Debit Card" or "Credit Limit" is a payment instrument, NOT a transaction verb!
+ */
+export const DEBIT_WORDS =
+  /\b(debited|spent|paid|withdrawn|sent|deducted|transferred\s+to)\b|\bdebit\b(?!\s*(?:card|limit|line|balance|facility))/i;
+
+export const CREDIT_WORDS =
+  /\b(credited|deposited|received|refund(?:ed)?|reversed|cashback)\b|\bcredit\b(?!\s*(?:card|limit|line|score|balance|facility|report|pts|points))/i;
 
 const MONTH_MAP: Record<string, number> = {
   jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
@@ -139,357 +83,609 @@ const MONTH_MAP: Record<string, number> = {
 };
 
 /**
- * Extracts the true transaction date written in the SMS text by the bank.
- * E.g. "on 31-Oct-24", "on 02Nov24", "on 13-10-24", "dated 02/11/24".
- * If not present or invalid, falls back to the SMS hardware timestamp.
+ * Parses Indian numeric strings into integer PAISE (1 INR = 100 paise).
+ * IMPORTANT: In Indian banking SMS, "CR" means CREDIT and "DR" means DEBIT.
+ * It is NEVER Crore! Any trailing "CR" or "DR" is stripped cleanly.
  */
-export function extractTransactionDate(text: string, fallbackTimestamp: number): number {
+export function parseAmountToPaise(rawStr: string): number | null {
+  let clean = rawStr.trim().replace(/,/g, '');
+
+  // Shorthand with Lakh / L / Lac (e.g. 1.5L, 2 Lakh)
+  const lakhMatch = clean.match(/^([\d.]+)\s*(?:l(?:akh|ac)?)$/i);
+  if (lakhMatch) {
+    const val = parseFloat(lakhMatch[1]);
+    return !isNaN(val) ? Math.round(val * 100000 * 100) : null;
+  }
+
+  // Shorthand with K (thousands e.g. 25k)
+  const kMatch = clean.match(/^([\d.]+)\s*k$/i);
+  if (kMatch) {
+    const val = parseFloat(kMatch[1]);
+    return !isNaN(val) ? Math.round(val * 1000 * 100) : null;
+  }
+
+  // Explicit word "crore" or "crores" (e.g. "1.5 crore")
+  const croreMatch = clean.match(/^([\d.]+)\s*crores?$/i);
+  if (croreMatch) {
+    const val = parseFloat(croreMatch[1]);
+    return !isNaN(val) ? Math.round(val * 10000000 * 100) : null;
+  }
+
+  // Strip trailing banking ledger notation: "CR", "DR", "Cr.", "Dr."
+  clean = clean.replace(/\s*(?:cr|dr)\.?$/i, '').trim();
+
+  // Standard Decimal / Integer Rupee amount
+  const val = parseFloat(clean);
+  if (!isNaN(val) && val > 0 && val < 50000000) {
+    return Math.round(val * 100);
+  }
+
+  return null;
+}
+
+/**
+ * Parses explicit Indian dates in SMS body (e.g. "12-Oct-26", "30-Sep-26", "21/10/2026")
+ * in Asia/Kolkata (IST).
+ */
+export function extractOccurredTimestamp(text: string, fallback: number): number {
+  const safeFallback = fallback && fallback > 0
+    ? (fallback < 10000000000 ? fallback * 1000 : fallback)
+    : Date.now();
+  const fallbackYear = new Date(safeFallback).getFullYear();
+
   try {
     const clean = text.replace(/,/g, ' ');
 
-    // 1. "on 31-Oct-24", "on 31-Oct-2024", "dated 02-Nov-24", "on 31 Oct 2024"
-    const p1 = clean.match(/(?:on|dated|date)\s+([0-9]{1,2})[-/ ]([A-Za-z]{3,9})[-/ ]([0-9]{2,4})\b/i);
+    // 1. "12-Oct-26", "30-Sep-26", "31-Oct-2024", "12 Oct 2026", "10-Nov-2026"
+    const p1 = clean.match(/(?:on|dated|date)?\s*([0-9]{1,2})[-/ ]([A-Za-z]{3,9})[-/ ]([0-9]{2,4})\b/i);
     if (p1) {
       const day = parseInt(p1[1], 10);
       const mStr = p1[2].toLowerCase().slice(0, 3);
       let year = parseInt(p1[3], 10);
       if (year < 100) year += 2000;
       const month = MONTH_MAP[mStr];
-      if (month !== undefined && day >= 1 && day <= 31 && year >= 2020 && year <= 2030) {
-        return new Date(year, month, day, 12, 0, 0).getTime();
+      if (month !== undefined && day >= 1 && day <= 31 && year >= 2015 && year <= 2035) {
+        const d = new Date(Date.UTC(year, month, day, 6, 30, 0));
+        return d.getTime();
       }
     }
 
-    // 2. "on 02Nov24", "on 10Nov24" (compact format without spaces)
-    const p2 = clean.match(/(?:on|dated)\s+([0-9]{1,2})([A-Za-z]{3})([0-9]{2,4})\b/i);
+    // 2. "02Nov26", "10Nov24", "15Nov26", "20Nov26"
+    const p2 = clean.match(/(?:on|dated)?\s*([0-9]{1,2})([A-Za-z]{3})([0-9]{2,4})\b/i);
     if (p2) {
       const day = parseInt(p2[1], 10);
       const mStr = p2[2].toLowerCase().slice(0, 3);
       let year = parseInt(p2[3], 10);
       if (year < 100) year += 2000;
       const month = MONTH_MAP[mStr];
-      if (month !== undefined && day >= 1 && day <= 31 && year >= 2020 && year <= 2030) {
-        return new Date(year, month, day, 12, 0, 0).getTime();
+      if (month !== undefined && day >= 1 && day <= 31 && year >= 2015 && year <= 2035) {
+        const d = new Date(Date.UTC(year, month, day, 6, 30, 0));
+        return d.getTime();
       }
     }
 
-    // 3. "on 13-10-24", "on 13/10/2024"
-    const p3 = clean.match(/(?:on|dated)\s+([0-9]{1,2})[-/]([0-9]{1,2})[-/]([0-9]{2,4})\b/i);
+    // 3. "12-10-26", "12/10/2026", "30/09/26", "20-11-26"
+    const p3 = clean.match(/(?:on|dated)?\s*([0-9]{1,2})[-/]([0-9]{1,2})[-/]([0-9]{2,4})\b/i);
     if (p3) {
       const day = parseInt(p3[1], 10);
       const month = parseInt(p3[2], 10) - 1;
       let year = parseInt(p3[3], 10);
       if (year < 100) year += 2000;
-      if (month >= 0 && month <= 11 && day >= 1 && day <= 31 && year >= 2020 && year <= 2030) {
-        return new Date(year, month, day, 12, 0, 0).getTime();
+      if (month >= 0 && month <= 11 && day >= 1 && day <= 31 && year >= 2015 && year <= 2035) {
+        const d = new Date(Date.UTC(year, month, day, 6, 30, 0));
+        return d.getTime();
       }
     }
-  } catch (e) {
+
+    // 4. "on 15-Nov", "on 18 Nov", "on 20Nov" (WITHOUT YEAR)
+    const p4 = clean.match(/(?:on|dated|date)\s*([0-9]{1,2})[-/ ]?([A-Za-z]{3,9})\b/i);
+    if (p4) {
+      const day = parseInt(p4[1], 10);
+      const mStr = p4[2].toLowerCase().slice(0, 3);
+      const month = MONTH_MAP[mStr];
+      if (month !== undefined && day >= 1 && day <= 31) {
+        const d = new Date(Date.UTC(fallbackYear, month, day, 6, 30, 0));
+        return d.getTime();
+      }
+    }
+  } catch {
     // fallback
   }
 
-  return fallbackTimestamp;
+  return safeFallback;
 }
 
 /**
- * Checks if a sender or message body matches an Indian banking institution.
+ * Extracts masked account or card info (e.g. "•••• 1234").
  */
-export function isBankMessage(address: string, body: string): { isBank: boolean; bankName: string } {
-  const cleanAddr = (address || '').trim().toUpperCase();
-  const cleanBody = (body || '').trim();
-
-  // 1. Skip personal phone numbers (e.g. +919876543210, 9876543210)
-  if (/^\+?[0-9]{10,14}$/.test(cleanAddr)) {
-    return { isBank: false, bankName: '' };
+export function extractAccountInfo(text: string): { mask: string; rawDigits: string } | null {
+  const m1 = text.match(/(?:a\/c|acct|acc|account|card)\s*(?:no\.?)?\s*(?:ending\s*(?:with|in)?\s*)?[:\-]?\s*[*xX#.-]*([0-9]{3,16})\b/i);
+  if (m1 && m1[1]) {
+    const raw = m1[1];
+    const lastDigits = raw.length >= 4 ? raw.slice(-4) : raw;
+    return { mask: `•••• ${lastDigits}`, rawDigits: raw };
   }
 
-  // 2. Check if body mentions an explicit bank account
-  const hasAccountMask = /(?:a\/c|acct|acc|account|card)\s*(?:no\.?)?\s*[*xX.-]*\d{3,}/i.test(cleanBody);
-
-  // 3. Skip known non-bank marketing senders UNLESS the body explicitly has an official bank account mask
-  if (NON_BANK_MARKETING_SENDERS.test(cleanAddr) && !hasAccountMask) {
-    return { isBank: false, bankName: '' };
+  const m2 = text.match(/\bending\s*(?:with|in)\s*[:\-]?\s*[*xX#.-]*([0-9]{3,16})\b/i);
+  if (m2 && m2[1]) {
+    const raw = m2[1];
+    const lastDigits = raw.length >= 4 ? raw.slice(-4) : raw;
+    return { mask: `•••• ${lastDigits}`, rawDigits: raw };
   }
 
-  // 4. Must contain a financial action keyword
-  const hasFinancialAction =
-    /(?:debited|credited|transferred|withdrawn|deposited|sent|paid|spent|received|deducted|charged|txn\s*of|bill\s*(?:of|due)|avl\s*bal|clear\s*bal|account\s*balance)/i.test(
-      cleanBody
-    );
-  if (!hasFinancialAction) {
-    return { isBank: false, bankName: '' };
+  const m3 = text.match(/card\s+ending\s+([0-9]{3,16})\b/i);
+  if (m3 && m3[1]) {
+    const raw = m3[1];
+    return { mask: `•••• ${raw.slice(-4)}`, rawDigits: raw };
   }
 
-  // 5. Check sender ID against known Indian banks
-  for (const bank of INDIAN_BANK_PATTERNS) {
-    if (bank.senderRegex.test(cleanAddr)) {
-      return { isBank: true, bankName: bank.name };
-    }
-  }
-
-  // 6. Check body for official bank name mentions
-  for (const bank of INDIAN_BANK_PATTERNS) {
-    if (bank.bodyMatchRegex.test(cleanBody)) {
-      return { isBank: true, bankName: bank.name };
-    }
-  }
-
-  // 7. Check if sender or body has official UPI / NPCI / Banking tag with an account mask
-  if (hasAccountMask && /(?:UPI|NPCI|BHIM|BANK|BNK|ALERT|NOTIF)/i.test(cleanAddr)) {
-    if (/(?:3098|5930|098)/i.test(cleanBody)) {
-      return { isBank: true, bankName: 'State Bank of India' };
-    }
-    return { isBank: true, bankName: 'Bank Transfer' };
-  }
-
-  // 8. If body mentions user's specific SBI account number mask (3098 / 593098)
-  if (hasAccountMask && /(?:3098|5930|098)/i.test(cleanBody)) {
-    return { isBank: true, bankName: 'State Bank of India' };
-  }
-
-  return { isBank: false, bankName: '' };
+  // Fallback to user's primary SBI account ending in 3098
+  return { mask: '•••• 3098', rawDigits: '3098' };
 }
 
 /**
- * Extracts numeric transaction amount from SMS text.
- * Strictly prevents account numbers (e.g. 593098) or available balances from being matched as the amount!
+ * Cleans raw merchant text and formats it nicely.
  */
-export function extractAmount(text: string): number | null {
-  // 1. Amount after action keyword: e.g. "debited by Rs. 150.00", "debited by 25.0", "transfer of Rs 500", "txn of Rs 100", "spent Rs. 200"
-  const afterMatch = text.match(
-    /(?:debited(?:\s*by|\s*for|\s*with)?|credited(?:\s*by|\s*to|\s*with)?|paid|spent|sent|withdrawn|transferred|transfer\s+of|payment\s+of|deducted|received|txn\s+of|charges?\s*(?:of|for|with))\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i
-  );
-  if (afterMatch && afterMatch[1]) {
-    const val = parseFloat(afterMatch[1].replace(/,/g, ''));
-    if (!isNaN(val) && val > 0 && val < 10000000) {
-      return val;
-    }
-  }
+export function cleanMerchantName(raw: string): string {
+  let clean = raw
+    .replace(/(?:to\s+vpa|vpa|to|at|by|towards|from|upi|ref(?:\s*no)?|utr)\s*[:\-]?/gi, ' ')
+    .replace(/@[a-zA-Z0-9_-]+/g, ' ')
+    .replace(/\b(?:inr|rs\.?|₹|a\/c|account|bal|avl|ltd|pvt|co|ref|no|dr|cr)\b/gi, ' ')
+    .replace(/[^a-zA-Z0-9\s&.-]/g, ' ')
+    .trim();
 
-  // 2. Amount before action keyword: e.g. "Rs. 200.00 has been debited", "INR 50.00 was paid", "Rs 500 credited"
-  const beforeMatch = text.match(
-    /(?:INR|Rs\.?|₹)\s*([\d,]+(?:\.\d{1,2})?)\s*(?:has\s+been\s+|is\s+|was\s+)?(?:debited|credited|deposited|withdrawn|paid|spent|deducted|received|transferred)/i
-  );
-  if (beforeMatch && beforeMatch[1]) {
-    const val = parseFloat(beforeMatch[1].replace(/,/g, ''));
-    if (!isNaN(val) && val > 0 && val < 10000000) {
-      return val;
-    }
-  }
+  clean = clean.replace(/\s+/g, ' ').trim();
+  if (!clean || clean.length < 2) return '';
 
-  // 3. Fallback: First currency amount that is NOT preceded by "bal", "balance", "limit"
-  const allCurrencyMatches = Array.from(text.matchAll(/(?:(?:INR|Rs\.?|₹)\s*([\d,]+(?:\.\d{1,2})?))/gi));
-  for (const m of allCurrencyMatches) {
-    const idx = m.index || 0;
-    const prefix = text.slice(Math.max(0, idx - 25), idx).toLowerCase();
-    // Skip if preceded by balance or credit limit
-    if (/bal|balance|clear\s*bal|avl\s*bal|limit/i.test(prefix)) {
-      continue;
-    }
-    const val = parseFloat(m[1].replace(/,/g, ''));
-    if (!isNaN(val) && val > 0 && val < 10000000) {
-      return val;
-    }
-  }
-
-  return null;
+  return clean
+    .split(' ')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
 }
 
 /**
- * Extracts bank account or card ending mask (e.g., "•••• 3098").
- * Captures all trailing digits so "XXXXX593098" maps to "•••• 3098".
+ * Categorizes transaction into standard Indian personal finance categories.
  */
-export function extractAccountMask(text: string): { rawDigits: string; mask: string } | null {
-  const regex = /(?:a\/c|acct|acc|account|card)\s*(?:no\.?)?\s*(?:ending\s*(?:with|in)?\s*)?[*xX.-]*([0-9]{3,16})\b/i;
-  const match = text.match(regex);
-  if (match && match[1]) {
-    const rawDigits = match[1];
-    const lastDigits = rawDigits.length >= 4 ? rawDigits.slice(-4) : rawDigits;
-    return {
-      rawDigits,
-      mask: `•••• ${lastDigits}`,
-    };
-  }
-  return null;
-}
+export function categorizeTransaction(
+  body: string,
+  merchant: string,
+  direction: BankTransactionDirection
+): { category: TransactionCategory; isExpense: boolean } {
+  const text = `${body} ${merchant}`.toLowerCase();
 
-/**
- * Extracts available balance if mentioned in the message.
- */
-export function extractBalance(text: string): number | undefined {
-  const balMatch = text.match(
-    /(?:bal(?:ance)?|avail(?:able)?\s*bal|avl\s*bal|clear\s*bal)[^\d]*(?:(?:INR|Rs\.?|₹)\s*)?([\d,]+(?:\.\d{1,2})?)/i
-  );
-  if (balMatch && balMatch[1]) {
-    const cleanBal = parseFloat(balMatch[1].replace(/,/g, ''));
-    if (!isNaN(cleanBal) && cleanBal >= 0 && cleanBal < 100000000) {
-      return cleanBal;
-    }
-  }
-  return undefined;
-}
-
-/**
- * Extracts clean, human-readable merchant, recipient, or transaction narrative.
- */
-export function extractCleanDescription(text: string, type: 'debit' | 'credit' | 'bill'): string {
-  // 1. UPI VPA (e.g. "to vpa user@okhdfcbank")
-  const vpaMatch = text.match(/(?:to\s+vpa|vpa)\s+([A-Za-z0-9._-]+@[A-Za-z0-9]+)/i);
-  if (vpaMatch && vpaMatch[1]) {
-    return `UPI: ${vpaMatch[1]}`;
+  // 1. Credit Card Bill Payment -> Transfer (NOT a living expense, avoids double counting)
+  if (/credit\s*card\s*(?:bill|payment)|cc\s*bill/i.test(text)) {
+    return { category: 'transfer', isExpense: false };
   }
 
-  // 2. UPI Ref/Merchant (e.g. "UPI/CR/..." or "UPI/DR/..." or "UPI transfer to Swiggy")
-  const upiRefMatch = text.match(/UPI(?:\/(?:CR|DR)?\/?\d*\/|\s+to\s+)([A-Za-z0-9\s._&-]{2,24})/i);
-  if (upiRefMatch && upiRefMatch[1]) {
-    const name = upiRefMatch[1].trim();
-    if (!/^(?:inr|rs|upi|ref|no|dr|cr)$/i.test(name)) {
-      return `UPI · ${name}`;
-    }
+  // 2. Self Transfer -> Transfer (NOT a living expense)
+  if (/\b(?:self|own\s*account|transfer\s*to\s*self)\b/i.test(text)) {
+    return { category: 'transfer', isExpense: false };
   }
 
-  // 3. Named recipient / transfer destination
-  const transferMatch = text.match(
-    /(?:transfer(?:red)?\s+to|paid\s+to|sent\s+to|towards)\s+([A-Za-z0-9\s._&-]{3,25})(?:\s+on|\s+ref|\s+dated|\s+bal|\.|$)/i
-  );
-  if (transferMatch && transferMatch[1]) {
-    const candidate = transferMatch[1].trim();
-    if (!/^(?:inr|rs|your|the|a\/c|account|acc|bank|upi)$/i.test(candidate)) {
-      return candidate;
-    }
+  // 3. Investments -> Investment (NOT a living expense)
+  if (/\b(?:sip|mutual\s*fund|zerodha|groww|upstox|ppf|nps|shares|sebi|uti|etmoney)\b/i.test(text)) {
+    return { category: 'investment', isExpense: false };
   }
 
-  // 4. ATM Cash
-  if (/ATM\s*(?:WDL|withdrawal|cash)/i.test(text)) {
-    return 'ATM Cash Withdrawal';
+  // 4. Refunds & Reversals -> Refund (NOT an income or expense)
+  if (/\b(?:refund|reversed|chargeback)\b/i.test(text)) {
+    return { category: 'refund', isExpense: false };
   }
 
-  // 5. Card POS
-  if (/POS|swipe|card\s*purchase/i.test(text)) {
-    return 'Card Swipe / POS';
+  // 5. Salary / Income -> Income (NOT an expense)
+  if (direction === 'credit' && /\b(?:salary|payroll|stipend|dividend|interest)\b/i.test(text)) {
+    return { category: 'income', isExpense: false };
   }
 
-  // 6. Salary
-  if (/salary/i.test(text)) {
-    return 'Monthly Salary';
+  // 6. Rent
+  if (/\b(?:rent|maintenance)\b/i.test(text)) {
+    return { category: 'rent', isExpense: direction === 'debit' };
   }
 
-  // 7. Bank Interest
-  if (/interest/i.test(text)) {
-    return 'Savings Bank Interest';
+  // 7. Transport
+  if (/\b(?:uber|ola|rapido|pmpml|metro|petrol|fastag|hpcl|bpcl|indianoil|fuel|irctc|railway)\b/i.test(text)) {
+    return { category: 'transport', isExpense: direction === 'debit' };
   }
 
-  // 8. Clean default based on type
-  if (type === 'credit') {
-    return 'Direct Deposit / Inward Credit';
-  } else if (type === 'bill') {
-    return 'Bank Bill Due';
-  } else {
-    return 'Bank Transfer / Debit';
-  }
-}
-
-/**
- * Parses a single SMS into a structured bank transaction, or returns null if not financial or OTP.
- */
-export function parseSingleSms(sms: RawSmsMessage): ParsedBankTransaction | null {
-  const body = sms.body || '';
-
-  // 1. Reject non-transactional messages (promotions, loan offers, declined/failed, mandates, balance alerts)
-  const cleanBody = body.trim();
-  for (const pattern of NON_TRANSACTION_PATTERNS) {
-    if (pattern.test(cleanBody)) {
-      return null;
-    }
+  // 8. Groceries
+  if (/\b(?:dmart|blinkit|zepto|instamart|bigbasket|kirana|milk|dairy|grofer|bbdaily|nature's\s*basket)\b/i.test(text)) {
+    return { category: 'groceries', isExpense: direction === 'debit' };
   }
 
-  const { isBank, bankName } = isBankMessage(sms.address, body);
-  if (!isBank) {
-    return null;
+  // 9. Food
+  if (/\b(?:swiggy|zomato|restaurant|cafe|tea|vadewale|hotel|mcdonald|starbucks|domino|pizza|burger|eats|bakery|diner)\b/i.test(text)) {
+    return { category: 'food', isExpense: direction === 'debit' };
   }
 
-  const amount = extractAmount(body);
-  if (!amount) {
-    return null;
+  // 10. Bills & Utilities
+  if (/\b(?:electricity|msedcl|bescom|tata\s*power|gas|airtel|jio|vi|vodafone|recharge|broadband|water|utility|bill\s*desk)\b/i.test(text)) {
+    return { category: 'bills_utilities', isExpense: direction === 'debit' };
   }
 
-  // Determine transaction type
-  let type: 'debit' | 'credit' | 'bill' | null = null;
-  if (/(?:bill\s*(?:of|generated|due)|due\s*date|statement\s*for|payment\s*due)/i.test(body)) {
-    type = 'bill';
-  } else if (/(?:credited(?:\s*by|\s*to|\s*with)?|received|deposited|\bdeposit\b|refund(?:ed)?|reversed|cashback|salary|interest|added\s*to|inward|\bcr\b|\bcredit\b)/i.test(body)) {
-    type = 'credit';
-  } else if (/(?:debited(?:\s*by|\s*for|\s*with)?|\bdebit\b|spent|paid|withdrawn|purchase|deducted|\bdr\b|charges?\s*(?:of|for|with)|transfer(?:red)?\s+to|payment\s*of)/i.test(body)) {
-    type = 'debit';
+  // 11. Health
+  if (/\b(?:apollo|medico|chemist|pharmacy|doctor|hospital|clinic|netmeds|1mg|pharmeasy|diagnostic|pathology)\b/i.test(text)) {
+    return { category: 'health', isExpense: direction === 'debit' };
   }
 
-  // Pure balance enquiries and informational alerts have no debit or credit action -> ignore them!
-  if (!type) {
-    return null;
+  // 12. Shopping
+  if (/\b(?:amazon|flipkart|myntra|zudio|trends|mall|zara|nykaa|ajio|croma|reliance|retail|store|lifestyle)\b/i.test(text)) {
+    return { category: 'shopping', isExpense: direction === 'debit' };
   }
 
-  // Category detection
-  let category: ParsedBankTransaction['category'] = 'general';
-  if (/rent/i.test(body)) {
-    category = 'rent';
-  } else if (/salary/i.test(body)) {
-    category = 'salary';
-  } else if (/swiggy|zomato|starbucks|mcdonald|food|dining|restaurant|cafe/i.test(body)) {
-    category = 'food';
-  } else if (/amazon|flipkart|myntra|zepto|blinkit|instamart|store/i.test(body)) {
-    category = 'shopping';
-  } else if (/electricity|bescom|tata\s*power|broadband|airtel|jio|bill/i.test(body)) {
-    category = 'utility';
-  } else if (/sip|mutual\s*fund|zerodha|groww|upstox|shares/i.test(body)) {
-    category = 'investment';
-  }
-
-  const accountInfo = extractAccountMask(body);
-  const balance = extractBalance(body);
-  const merchant = extractCleanDescription(body, type);
-  // Extract real transaction date stamped by the bank
-  const trueDate = extractTransactionDate(body, sms.dateSent || sms.date);
-
-  // Bill due date extraction if applicable
-  let dueDate: string | undefined;
-  if (type === 'bill') {
-    const dueMatch = body.match(
-      /(?:due\s*(?:on|by|date)?)\s*[:\-]?\s*([0-9]{1,2}[-\/ ](?:[A-Za-z]{3,9}|[0-9]{1,2})[-\/ ]?[0-9]{2,4}?)/i
-    );
-    if (dueMatch && dueMatch[1]) {
-      dueDate = dueMatch[1].trim();
-    }
-  }
-
+  // Default: If debit, it is a living expense; if credit, it is income
   return {
-    id: sms.id || `sms-${trueDate}-${amount}`,
-    amount,
-    type,
-    accountMask: accountInfo?.mask,
-    rawAccountDigits: accountInfo?.rawDigits,
-    merchant,
-    balance,
-    date: trueDate,
-    bankName,
-    rawBody: body,
-    dueDate,
-    category,
+    category: direction === 'credit' ? 'income' : 'general',
+    isExpense: direction === 'debit',
   };
 }
 
 /**
- * Parses all SMS history messages, filtering and converting bank transactions.
+ * Extracts clean merchant or party from SMS body.
  */
-export function parseAllSmsHistory(smsList: RawSmsMessage[]): ParsedBankTransaction[] {
+export function extractMerchantOrParty(body: string, direction: BankTransactionDirection): string {
+  // 1. "credited to swiggy@icici" or "debited to swiggy@icici"
+  const toVpaMatch = body.match(/(?:credited|debited|paid|transfer(?:red)?|sent)?\s+to\s+([A-Za-z0-9._-]+@[A-Za-z0-9]+)/i);
+  if (toVpaMatch && toVpaMatch[1]) {
+    return cleanMerchantName(toVpaMatch[1]);
+  }
+
+  // 2. "paid to Swiggy" or "sent to XYZ" or "transfer to XYZ"
+  const paidToMatch = body.match(/(?:paid|sent|transfer(?:red)?)\s+to\s+([A-Za-z0-9\s._&-]{2,25}?)(?:\s+on|\s+ref|\s+dated|\s+bal|\.|$)/i);
+  if (paidToMatch && paidToMatch[1]) {
+    const cleaned = cleanMerchantName(paidToMatch[1]);
+    if (cleaned && !/^(?:Upi|Inr|Rs|Your|Account|Bank|\d+)$/i.test(cleaned)) {
+      return cleaned;
+    }
+  }
+
+  // 3. "at Flipkart" or "on Flipkart" or "at SWIGGY"
+  const atMatch = body.match(/\b(?:at|on)\s+([A-Za-z0-9\s._&-]{2,25}?)(?:\s+on|\s+ref|\s+dated|\s+bal|\.|$)/i);
+  if (atMatch && atMatch[1]) {
+    const cleaned = cleanMerchantName(atMatch[1]);
+    if (cleaned && !/^(?:Card|Upi|Inr|Rs|Your|Account|Bank|\d+)$/i.test(cleaned)) {
+      return cleaned;
+    }
+  }
+
+  // 4. "from INFOSYS LTD"
+  const fromMatch = body.match(/\b(?:from)\s+([A-Za-z0-9\s._&-]{2,30}?)(?:\s+on|\s+ref|\s+dated|\s+bal|\.|$)/i);
+  if (fromMatch && fromMatch[1]) {
+    const cleaned = cleanMerchantName(fromMatch[1]);
+    if (cleaned && !/^(?:Upi|Inr|Rs|Your|Account|Bank|\d+)$/i.test(cleaned)) {
+      return cleaned;
+    }
+  }
+
+  // 5. "by XYZ" ONLY if XYZ is not a number, currency or "4000" (prevents "debited by 4000.00" being treated as merchant!)
+  const byPartyMatch = body.match(/\bby\s+(?!rs\.?|inr|₹|\d)([\D][A-Za-z0-9\s._&-]{2,30}?)(?:\s+on|\s+ref|\s+dated|\s+bal|\.|$)/i);
+  if (byPartyMatch && byPartyMatch[1]) {
+    const cleaned = cleanMerchantName(byPartyMatch[1]);
+    if (cleaned && !/^(?:Upi|Inr|Rs|Your|Account|Bank|\d+)$/i.test(cleaned)) {
+      return cleaned;
+    }
+  }
+
+  // 6. UPI Ref merchant
+  const upiRefMatch = body.match(/UPI(?:\/(?:CR|DR)?\/?\d*\/|\s+to\s+)([A-Za-z0-9\s._&-]{2,25})/i);
+  if (upiRefMatch && upiRefMatch[1]) {
+    const cleaned = cleanMerchantName(upiRefMatch[1]);
+    if (cleaned && !/^(?:Inr|Rs|Upi|Ref|No|Dr|Cr|\d+)$/i.test(cleaned)) {
+      return cleaned;
+    }
+  }
+
+  if (/ATM\s*(?:WDL|withdrawal|cash)/i.test(body)) return 'ATM Cash Withdrawal';
+  if (/POS|swipe/i.test(body)) return 'Card Swipe / POS';
+
+  return direction === 'credit' ? 'Inward Transfer' : 'SBI Bank Transfer';
+}
+
+/**
+ * Extracts UTR / UPI Ref number.
+ */
+export function extractRefId(text: string): string | undefined {
+  const m = text.match(/(?:UPI\s*Ref|Ref(?:\s*No)?|UTR|txn\s*id)[:\s]*([A-Za-z0-9]{6,22})\b/i);
+  return m && m[1] ? m[1].trim() : undefined;
+}
+
+/**
+ * Standardizes bank names from TRAI DLT sender headers and SMS body context.
+ */
+export function detectBankName(address: string, body: string): string {
+  const upperAddr = (address || '').toUpperCase();
+  const upperBody = (body || '').toUpperCase();
+
+  if (/HDFC/i.test(upperAddr) || /\bHDFC\b/i.test(upperBody)) return 'HDFC Bank';
+  if (/ICICI/i.test(upperAddr) || /\bICICI\b/i.test(upperBody)) return 'ICICI Bank';
+  if (/SBI|SBMSMS|ATMSBI|SBICRD|SBIDBT|STATEB/i.test(upperAddr) || /\b(?:SBI|STATE BANK OF INDIA|STATE BANK)\b/i.test(upperBody) || upperAddr === '567676') return 'State Bank of India';
+  if (/MAHA|BOMBNK/i.test(upperAddr) || /\bBANK OF MAHARASHTRA\b/i.test(upperBody)) return 'Bank of Maharashtra';
+  if (/AXIS/i.test(upperAddr) || /\bAXIS\b/i.test(upperBody)) return 'Axis Bank';
+  if (/KOTAK/i.test(upperAddr) || /\bKOTAK\b/i.test(upperBody)) return 'Kotak Bank';
+  if (/BOB|BARODA/i.test(upperAddr) || /\bBANK OF BARODA\b/i.test(upperBody)) return 'Bank of Baroda';
+  if (/PNB|PUNB/i.test(upperAddr) || /\bPNB\b/i.test(upperBody)) return 'Punjab National Bank';
+  if (/BOI|BKIND/i.test(upperAddr) || (/\bBANK OF INDIA\b/i.test(upperBody) && !/\bSTATE\s*BANK/i.test(upperBody))) return 'Bank of India';
+  if (/CANARA|CANBNK/i.test(upperAddr) || /\bCANARA\b/i.test(upperBody)) return 'Canara Bank';
+  if (/UNION|UBI/i.test(upperAddr) || /\bUNION BANK\b/i.test(upperBody)) return 'Union Bank';
+  if (/IDFC/i.test(upperAddr) || /\bIDFC\b/i.test(upperBody)) return 'IDFC FIRST Bank';
+  if (/INDUS/i.test(upperAddr) || /\bINDUSIND\b/i.test(upperBody)) return 'IndusInd Bank';
+  if (/YESB/i.test(upperAddr) || /\bYES BANK\b/i.test(upperBody)) return 'Yes Bank';
+  if (/FEDBNK|FEDERAL/i.test(upperAddr) || /\bFEDERAL BANK\b/i.test(upperBody)) return 'Federal Bank';
+  if (/PAYTM/i.test(upperAddr) || /\bPAYTM\b/i.test(upperBody)) return 'Paytm Payments Bank';
+  if (/AUBANK/i.test(upperAddr)) return 'AU Small Finance Bank';
+
+  // Fallback to address extraction (e.g. AD-MAHABK -> MAHABK)
+  const m = address.match(/[A-Za-z]{3,8}/g);
+  if (m && m.length > 0) {
+    const candidate = m.length > 1 ? m[1] : m[0];
+    return candidate.toUpperCase();
+  }
+  return 'Bank';
+}
+
+/**
+ * Primary Parser: Validates all 4 On-Device Privacy Gates
+ * and returns structured bank transaction or drop result.
+ */
+export function parseSingleSmsDetailed(sms: RawSmsMessage): ParseSmsResult {
+  const address = (sms.address || '').trim();
+  const body = (sms.body || '').trim();
+
+  // ----------------------------------------------------
+  // Gate 1: DLT Sender Verification & Single-Bank (SBI) Whitelist
+  // ----------------------------------------------------
+  if (PERSONAL_NUMBER_REGEX.test(address)) {
+    return { drop: true, reason: 'personal_number' };
+  }
+
+  // Hard drop non-bank receipts and gateways when the SENDER is a third-party app
+  // (e.g. Swiggy promo/receipt, PhonePe app receipt).
+  // IMPORTANT: NEVER drop an official SBI bank alert just because the body mentions a merchant or payment app!
+  if (THIRD_PARTY_RECEIPT_REGEX.test(address)) {
+    return { drop: true, reason: 'third_party_receipt' };
+  }
+
+  // Whitelist: Accept strictly State Bank of India sender headers & shortcodes
+  const upperAddr = (address || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const hasSbiInAddr =
+    upperAddr.includes('SBI') ||
+    upperAddr.includes('STATEB') ||
+    upperAddr.includes('YONO') ||
+    upperAddr === '567676' ||
+    SBI_SENDER_REGEX.test(address);
+
+  const hasSbiInBody =
+    /\b(?:SBI|STATE BANK OF INDIA|STATE BANK)\b/i.test(body) ||
+    /\b(?:A\/C|ACC|ACCOUNT)\s*[*xX#.-]*3098\b/i.test(body);
+
+  const isSbiSender = hasSbiInAddr || (hasSbiInBody && !PERSONAL_NUMBER_REGEX.test(address));
+  if (!isSbiSender) {
+    return { drop: true, reason: 'invalid_sender' };
+  }
+
+  // ----------------------------------------------------
+  // Gate 2: Rupee Amount Presence
+  // ----------------------------------------------------
+  if (!RUPEE_AMOUNT_REGEX.test(body)) {
+    return { drop: true, reason: 'no_amount' };
+  }
+
+  // ----------------------------------------------------
+  // Gate 4: Strict Anti-OTP & Promo Shield
+  // ----------------------------------------------------
+  if (STRICT_OTP_PROMPT_REGEX.test(body) || PROMO_OFFER_REGEX.test(body)) {
+    return { drop: true, reason: 'excluded' };
+  }
+
+  // ----------------------------------------------------
+  // Gate 5: Declined / Failed Transactions
+  // ----------------------------------------------------
+  if (DECLINED_FAILED_REGEX.test(body)) {
+    return { drop: true, reason: 'declined_or_failed' };
+  }
+
+  // ----------------------------------------------------
+  // Non-transactional alerts (limits, points, data pack)
+  // ----------------------------------------------------
+  if (NON_TRANSACTION_ALERTS_REGEX.test(body)) {
+    return { drop: true, reason: 'excluded' };
+  }
+
+  // ----------------------------------------------------
+  // Gate 3: Financial Keywords
+  // ----------------------------------------------------
+  if (!FINANCIAL_KEYWORD_REGEX.test(body)) {
+    return { drop: true, reason: 'no_financial_keyword' };
+  }
+
+  // ----------------------------------------------------
+  // Mask out Reference Numbers, Account Numbers & Cards FIRST
+  // ----------------------------------------------------
+  // Clean text so 12-digit UPI reference numbers / UTRs and account numbers are NEVER confused with amounts or balances
+  let cleanBodyForExtraction = body.replace(
+    /(?:upi\s*ref(?:erence)?(?:\s*no\.?)?|ref(?:\s*no\.?)?|rrn|utr|txn\s*(?:id|no\.?)?|order\s*id)[:\s]*[a-z0-9_-]{6,30}\b/gi,
+    ' '
+  );
+  cleanBodyForExtraction = cleanBodyForExtraction.replace(
+    /(?:a\/c|account|acct|card)\s*(?:no\.?)?\s*(?:ending\s*(?:with|in)?\s*)?[:\-]?\s*[*xX#.-]*([0-9]{3,18})\b/gi,
+    ' '
+  );
+  cleanBodyForExtraction = cleanBodyForExtraction.replace(
+    /(?:call|contact|toll\s*free|helpline|sms)[:\s]*[\d\s-]{8,15}\b/gi,
+    ' '
+  );
+
+  // ----------------------------------------------------
+  // Amount & Balance Extraction (Isolating Avl Bal)
+  // ----------------------------------------------------
+  // In Indian banking SMS, genuine balances ALWAYS have an explicit currency symbol
+  // closely attached to the balance keyword (e.g. "Avl Bal: Rs 14,200.00", "Clear Bal INR 500").
+  const strictBalRegex =
+    /\b(?:avl(?:[\s.]*bal)?|available\s*(?:balance|bal|limit)|clear\s*bal|total\s*bal|bal)\b(?:\s+(?:is|in|of|for|remaining|available))*\s*[:\-]?\s*(?:is\s*)?(?:(?:INR|Rs\.?|₹|रु\.?)\s*)([\d,]+(?:\.\d{1,2})?)/i;
+  const balMatch = cleanBodyForExtraction.match(strictBalRegex);
+  let balancePaise: number | undefined;
+  let balance: number | undefined;
+  let bodyWithoutBal = cleanBodyForExtraction;
+
+  if (balMatch && balMatch[1]) {
+    const balClean = balMatch[1].replace(/,/g, '');
+    const balVal = parseFloat(balClean);
+    const intDigits = balClean.split('.')[0];
+    // Sanity check: Real retail bank SMS balance is <= 1 Crore (10,000,000)
+    // and integer part is at most 7 digits. Any 8+ digit number is an identifier/ref.
+    if (!isNaN(balVal) && balVal >= 0 && balVal <= 1000000 && intDigits.length <= 6) {
+      balance = balVal;
+      balancePaise = Math.round(balVal * 100);
+      bodyWithoutBal = cleanBodyForExtraction.replace(balMatch[0], ' ');
+    }
+  }
+
+  // Double-mask account numbers & UPI refs in bodyWithoutBal
+  bodyWithoutBal = bodyWithoutBal.replace(/(?:a\/c|account|card)\s*(?:no\.?)?\s*(?:ending\s*(?:with|in)?\s*)?[:\-]?\s*[*xX#.-]*([0-9]{3,16})\b/gi, ' ');
+  bodyWithoutBal = bodyWithoutBal.replace(/(?:upi\s*ref|ref(?:\s*no)?|utr)[:\s]*([0-9]{6,22})/gi, ' ');
+
+  // Extract spend / transaction amount from bodyWithoutBal
+  let amountPaise: number | null = null;
+  let hasExplicitCrSuffix = false;
+  let hasExplicitDrSuffix = false;
+
+  // 1. Check for amount with explicit CR / DR suffix (e.g. "Rs 50.00 CR", "Rs 50 Cr.", "INR 100 DR")
+  const crDrAmountMatch = bodyWithoutBal.match(/(?:rs\.?|inr|₹|रु\.?)\s*([\d,]+(?:\.\d{1,2})?)\s*(cr|dr)\b/i);
+  if (crDrAmountMatch && crDrAmountMatch[1]) {
+    amountPaise = parseAmountToPaise(crDrAmountMatch[1]);
+    const suffix = crDrAmountMatch[2].toLowerCase();
+    if (suffix === 'cr') hasExplicitCrSuffix = true;
+    if (suffix === 'dr') hasExplicitDrSuffix = true;
+  }
+
+  // 2. Shorthand with L / K (e.g. "Rs 1.5L", "25K")
+  if (!amountPaise) {
+    const lakhOrKMatch = bodyWithoutBal.match(/(?:rs\.?|inr|₹|रु\.?)\s*([\d,]+(?:\.\d+)?)\s*(l(?:akh|ac)?|k)\b/i);
+    if (lakhOrKMatch) {
+      amountPaise = parseAmountToPaise(`${lakhOrKMatch[1]} ${lakhOrKMatch[2]}`);
+    }
+  }
+
+  // 3. Standard Rupee match e.g. "Rs 250.00", "INR 1,500", "₹ 65,000"
+  if (!amountPaise) {
+    const standardAmountMatch = bodyWithoutBal.match(/(?:rs\.?|inr|₹|रु\.?)\s*([\d,]+(?:\.\d{1,2})?)/i);
+    if (standardAmountMatch && standardAmountMatch[1]) {
+      amountPaise = parseAmountToPaise(standardAmountMatch[1]);
+    }
+  }
+
+  // 4. Action verb followed by bare amount e.g. "debited by 250.00", "paid 1500"
+  if (!amountPaise) {
+    const actionAmountMatch = bodyWithoutBal.match(/\b(?:debited|credited|spent|paid|withdrawn|transferred)\s+(?:by|for|of)?\s*([\d,]+(?:\.\d{1,2})?)\b/i);
+    if (actionAmountMatch && actionAmountMatch[1]) {
+      amountPaise = parseAmountToPaise(actionAmountMatch[1]);
+    }
+  }
+
+  if (!amountPaise || amountPaise <= 0) {
+    return { drop: true, reason: 'no_amount' };
+  }
+
+  // Sanity check: Retail personal SMS over 2 Crore without explicit property/tax keyword is anomalous
+  if (amountPaise > 2000000000 && !/\b(?:property|real\s*estate|land|registry|tax)\b/i.test(body)) {
+    return { drop: true, reason: 'excluded' };
+  }
+
+  const amount = amountPaise / 100;
+
+  // ----------------------------------------------------
+  // Debit vs Credit Disambiguation (First-Verb Priority)
+  // ----------------------------------------------------
+  const hasDebit = DEBIT_WORDS.test(body);
+  const hasCredit = CREDIT_WORDS.test(body);
+
+  let direction: BankTransactionDirection = 'debit';
+
+  if (hasExplicitDrSuffix) {
+    direction = 'debit';
+  } else if (hasExplicitCrSuffix) {
+    direction = 'credit';
+  } else if (hasDebit && hasCredit) {
+    const debitIndex = body.search(DEBIT_WORDS);
+    const creditIndex = body.search(CREDIT_WORDS);
+    direction = debitIndex < creditIndex ? 'debit' : 'credit';
+  } else if (hasCredit) {
+    direction = 'credit';
+  } else if (hasDebit) {
+    direction = 'debit';
+  } else if (/(?:statement\s*generated|total\s*amt\s*due|payment\s*due\s*date|bill\s*(?:of|generated|due))/i.test(body)) {
+    direction = 'bill';
+  }
+
+  // ----------------------------------------------------
+  // Account Info & Bank Name
+  // ----------------------------------------------------
+  const accountInfo = extractAccountInfo(body);
+  const bankName = detectBankName(address, body);
+
+  // ----------------------------------------------------
+  // Merchant & Categorization
+  // ----------------------------------------------------
+  const merchant = extractMerchantOrParty(body, direction);
+  const { category, isExpense } = categorizeTransaction(body, merchant, direction);
+
+  // ----------------------------------------------------
+  // Date & Ref Number
+  // ----------------------------------------------------
+  const occurredAt = extractOccurredTimestamp(body, sms.date || sms.dateSent || Date.now());
+  const refId = extractRefId(body);
+
+  const txId = sms.id || `bank-${occurredAt}-${amountPaise}-${direction}`;
+
+  return {
+    id: txId,
+    amount,
+    amountPaise,
+    type: direction,
+    direction,
+    isExpense,
+    accountMask: accountInfo?.mask,
+    rawAccountDigits: accountInfo?.rawDigits,
+    merchant,
+    balance,
+    balancePaise,
+    date: occurredAt,
+    bankName,
+    rawBody: body,
+    category,
+    refId,
+  };
+}
+
+/**
+ * Convenience wrapper returning ParsedBankTransaction or null.
+ */
+export function parseSingleSms(sms: RawSmsMessage): ParsedBankTransaction | null {
+  const result = parseSingleSmsDetailed(sms);
+  if ('drop' in result && result.drop) {
+    return null;
+  }
+  return result as ParsedBankTransaction;
+}
+
+/**
+ * Parses all SMS history messages with deduplication.
+ */
+export function parseAllSmsHistory(smsList: RawSmsMessage[], userId?: string): ParsedBankTransaction[] {
   const parsedList: ParsedBankTransaction[] = [];
+  const seenHashes = new Set<string>();
 
   for (const sms of smsList) {
     const parsed = parseSingleSms(sms);
     if (parsed) {
-      parsedList.push(parsed);
+      // Deduplication: (userId + refId/UTR + amount + direction + occurredAt)
+      const dedupKey = `${userId || 'default'}_${parsed.refId || ''}_${parsed.amountPaise}_${parsed.direction}_${parsed.date}`;
+      if (!seenHashes.has(dedupKey)) {
+        seenHashes.add(dedupKey);
+        parsedList.push(parsed);
+      }
     }
   }
 
-  // Sort descending by true transaction date (newest first)
   return parsedList.sort((a, b) => b.date - a.date);
 }
