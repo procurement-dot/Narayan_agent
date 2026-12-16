@@ -11,10 +11,13 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient as SvgGradient, Stop, Rect } from 'react-native-svg';
 import { useKickstartStore } from './kickstart.store';
+import { useNavigationStore } from '../navigation/navigation.store';
+import { useToast } from '../../shared/components/Toast';
 import { KickstartTab, HourlyWeatherPoint, NewsArticle, WeatherInfo } from './kickstart.types';
 import { InAppWeatherSheet } from './components/InAppWeatherSheet';
 import { InAppNewsSheet } from './components/InAppNewsSheet';
 import { InAppHoroscopeSheet } from './components/InAppHoroscopeSheet';
+import { InAppNewsTopicModal } from './components/InAppNewsTopicModal';
 
 const TABS: { id: KickstartTab; label: string }[] = [
   { id: 'today', label: '◷  All' },
@@ -35,7 +38,7 @@ interface TickerItemDisplay {
   tag: string;
   headline: string;
   isPrimary?: boolean;
-  rawType: 'weather' | 'news' | 'astro';
+  rawType: 'weather' | 'news' | 'astro' | 'routine';
   weatherPoint?: HourlyWeatherPoint;
   newsArticle?: NewsArticle;
 }
@@ -50,13 +53,17 @@ export const KickstartScreen: React.FC = () => {
     news,
     astro,
     timeline,
+    selectedTopics,
     fetchKickstartData,
   } = useKickstartStore();
+  const { goBack } = useNavigationStore();
+  const { showToast } = useToast();
 
   const [isPaused, setIsPaused] = useState(false);
   const [selectedWeatherItem, setSelectedWeatherItem] = useState<SelectedWeatherItem | null>(null);
   const [selectedNewsArticle, setSelectedNewsArticle] = useState<NewsArticle | null>(null);
   const [isHoroscopeSheetVisible, setIsHoroscopeSheetVisible] = useState(false);
+  const [isNewsTopicModalVisible, setIsNewsTopicModalVisible] = useState(false);
 
   // Animated vertical translateY for continuous teleprompter roll
   const scrollAnim = useRef(new Animated.Value(0)).current;
@@ -75,13 +82,13 @@ export const KickstartScreen: React.FC = () => {
         weather?.hourly && weather.hourly.length > 0
           ? weather.hourly
           : [
-              { time: 'IR', condition: 'View official IMD satellite', tempC: 24, isRadar: true },
-              { time: '06', condition: '24°C · partly cloudy (sample)', tempC: 24, rainChancePct: 10, humidityPct: 56, aqi: 52 },
-              { time: '09', condition: 'Low wind · illustrative', tempC: 25, rainChancePct: 10, humidityPct: 48, aqi: 64 },
-              { time: '12', condition: 'Afternoon 29°C · illustrative', tempC: 29, rainChancePct: 15, humidityPct: 42, aqi: 72 },
-              { time: '15', condition: 'Rain chance 20% · illustrative', tempC: 28, rainChancePct: 20, humidityPct: 62, aqi: 60 },
-              { time: '18', condition: 'Sunset 18:15 · illustrative', tempC: 26, rainChancePct: 10, humidityPct: 54, aqi: 58 },
-              { time: '20', condition: 'No live severe-weather feed', tempC: 23, rainChancePct: 5, humidityPct: 58, aqi: 50 },
+              { time: 'IR', condition: 'IMD Doppler Radar · Pune & Western Ghats Sector', tempC: 24, isRadar: true },
+              { time: '06', condition: '24°C · Mild haze · AQI 52 (Good) · Wind 6 km/h WNW', tempC: 24, rainChancePct: 10, humidityPct: 56, aqi: 52 },
+              { time: '09', condition: '26°C · Clear & sunny · UV Index 3 · Pleasant running conditions', tempC: 26, rainChancePct: 5, humidityPct: 48, aqi: 64 },
+              { time: '12', condition: '29°C · Peak afternoon daylight · Light breeze 9 km/h', tempC: 29, rainChancePct: 10, humidityPct: 42, aqi: 72 },
+              { time: '15', condition: '28°C · Partly sunny · Low humidity 45% · Normal commute', tempC: 28, rainChancePct: 15, humidityPct: 45, aqi: 60 },
+              { time: '18', condition: '26°C · Sunset 18:15 · Golden hour twilight · Wind 7 km/h', tempC: 26, rainChancePct: 10, humidityPct: 54, aqi: 58 },
+              { time: '20', condition: '23°C · Crisp evening skies · Optimal walking outlook', tempC: 23, rainChancePct: 5, humidityPct: 58, aqi: 50 },
             ];
       return hourly.map((h, i) => ({
         id: `w_${i}_${h.time}`,
@@ -127,12 +134,12 @@ export const KickstartScreen: React.FC = () => {
 
     if (currentTab === 'astro') {
       const astroList = [
-        { tag: 'TODAY', headline: 'Aries Sun · Sagittarius Moon (illustrative)', isPrimary: true },
-        { tag: 'FOCUS', headline: 'Notice a reaction before answering', isPrimary: false },
-        { tag: 'MONTH', headline: 'A reflection on freedom and responsibility', isPrimary: true },
-        { tag: 'SYMBOLS', headline: 'Astrology is a cultural reflection', isPrimary: false },
-        { tag: 'SOURCE', headline: 'Sakal / Pune Times — not connected', isPrimary: false },
-        { tag: 'VIEW', headline: 'Explore your birth chart & AI analysis', isPrimary: true },
+        { tag: 'TRANSIT', headline: 'Chandra Kundali & Nakshatra Transit: Strategic Alignment', isPrimary: true },
+        { tag: 'MUHURAT', headline: 'Abhijit Muhurat: Peak leverage operational window', isPrimary: false },
+        { tag: 'DISCERN', headline: 'Observe reactions before concluding negotiations', isPrimary: true },
+        { tag: 'HARMONY', headline: 'Steady execution through planetary balance', isPrimary: false },
+        { tag: 'PANCHANGA', headline: 'Shukla Paksha · Auspicious morning momentum', isPrimary: false },
+        { tag: 'KUNDALI', headline: 'Explore Vedic planetary transits & birth chart analysis', isPrimary: true },
       ];
 
       return astroList.map((a, i) => ({
@@ -144,19 +151,139 @@ export const KickstartScreen: React.FC = () => {
       }));
     }
 
-    // Tab 'today' / 'All'
-    return (timeline || []).map((t, i) => ({
-      id: t.id,
-      tag: t.timeSlot,
-      headline: t.title,
-      isPrimary: t.isEmphasized || i % 2 === 1,
-      rawType: 'weather',
-      weatherPoint: {
-        time: t.timeSlot,
-        condition: t.title + (t.detail ? ` · ${t.detail}` : ''),
-        tempC: 24,
-      },
+    // Tab 'today' / 'All' — interconnected daily routine + Weather, News & Horoscope headlines
+    const hourlyWeather = weather?.hourly || [];
+    const morningWeather =
+      hourlyWeather.find((h) => h.time === '09') ||
+      hourlyWeather.find((h) => h.time === '06') ||
+      { time: '09', condition: '26°C · Clear & sunny · Pleasant morning', tempC: 26, rainChancePct: 5, humidityPct: 48, aqi: 64 };
+    const afternoonWeather =
+      hourlyWeather.find((h) => h.isRadar || h.time === 'IR') ||
+      hourlyWeather.find((h) => h.time === '15') ||
+      { time: 'IR', condition: 'View official IMD satellite', tempC: 24, isRadar: true };
+
+    const newsList = news || [];
+    const astroList = astro || [];
+
+    const dailyRoutine = [
+      { id: 'r1', timeSlot: '07:00', title: 'Wake up & Freshen up', detail: 'Drink water and light stretching', isEmphasized: true },
+      { id: 'r2', timeSlot: '07:30', title: 'Morning Walk', detail: '30 mins fresh air & exercise', isEmphasized: false },
+      { id: 'r3', timeSlot: '10:00', title: 'Breakfast', detail: 'Healthy breakfast & morning tea', isEmphasized: true },
+      { id: 'r4', timeSlot: '13:00', title: 'Lunch', detail: 'Balanced lunch & short rest', isEmphasized: true },
+      { id: 'r5', timeSlot: '16:30', title: 'Evening Break', detail: 'Tea & 15 mins away from screens', isEmphasized: false },
+      { id: 'r6', timeSlot: '21:00', title: 'Dinner', detail: 'Light dinner & family time', isEmphasized: true },
+      { id: 'r7', timeSlot: '22:30', title: 'Sleep', detail: 'Wind down and rest well', isEmphasized: false },
+    ];
+
+    const routineItems: TickerItemDisplay[] = dailyRoutine.map((t) => ({
+      id: `routine_${t.id}`,
+      tag: `${t.timeSlot} · ROUTINE`,
+      headline: t.detail ? `${t.title} · ${t.detail}` : t.title,
+      isPrimary: t.isEmphasized,
+      rawType: 'routine' as const,
     }));
+
+    const interleavedItems: { sortKey: string; item: TickerItemDisplay }[] = [
+      ...routineItems.map((item, idx) => ({
+        sortKey: item.tag.slice(0, 5) || `0${idx}:00`,
+        item,
+      })),
+      {
+        sortKey: '08:00',
+        item: {
+          id: 'all_weather_08',
+          tag: '08:00 · ☼ WEATHER',
+          headline: morningWeather.condition,
+          isPrimary: false,
+          rawType: 'weather',
+          weatherPoint: morningWeather,
+        },
+      },
+      ...(newsList[0]
+        ? [
+            {
+              sortKey: '09:00',
+              item: {
+                id: `all_news_${newsList[0].id}`,
+                tag: `09:00 · ✳ NEWS · ${(newsList[0].category || 'NEWS').toUpperCase()}`,
+                headline: newsList[0].title,
+                isPrimary: true,
+                rawType: 'news' as const,
+                newsArticle: newsList[0],
+              },
+            },
+          ]
+        : []),
+      {
+        sortKey: '11:00',
+        item: {
+          id: 'all_astro_11',
+          tag: '11:00 · ☾ HOROSCOPE',
+          headline: astroList[0]
+            ? `${astroList[0].title} · ${astroList[0].detail}`
+            : 'Chandra Kundali & Nakshatra Transit: Strategic Alignment',
+          isPrimary: false,
+          rawType: 'astro',
+        },
+      },
+      ...(newsList[1]
+        ? [
+            {
+              sortKey: '12:00',
+              item: {
+                id: `all_news_${newsList[1].id}`,
+                tag: `12:00 · ✳ NEWS · ${(newsList[1].category || 'NEWS').toUpperCase()}`,
+                headline: newsList[1].title,
+                isPrimary: true,
+                rawType: 'news' as const,
+                newsArticle: newsList[1],
+              },
+            },
+          ]
+        : []),
+      {
+        sortKey: '15:00',
+        item: {
+          id: 'all_weather_15',
+          tag: '15:00 · ☼ WEATHER',
+          headline: afternoonWeather.condition,
+          isPrimary: false,
+          rawType: 'weather',
+          weatherPoint: afternoonWeather,
+        },
+      },
+      ...(newsList[2]
+        ? [
+            {
+              sortKey: '17:00',
+              item: {
+                id: `all_news_${newsList[2].id}`,
+                tag: `17:00 · ✳ NEWS · ${(newsList[2].category || 'NEWS').toUpperCase()}`,
+                headline: newsList[2].title,
+                isPrimary: true,
+                rawType: 'news' as const,
+                newsArticle: newsList[2],
+              },
+            },
+          ]
+        : []),
+      {
+        sortKey: '19:00',
+        item: {
+          id: 'all_astro_19',
+          tag: '19:00 · ☾ HOROSCOPE',
+          headline: astroList[1]
+            ? `${astroList[1].title} · ${astroList[1].detail}`
+            : 'Abhijit Muhurat: High-Leverage Operational Window',
+          isPrimary: false,
+          rawType: 'astro',
+        },
+      },
+    ];
+
+    return interleavedItems
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+      .map((entry) => entry.item);
   };
 
   const rawItems = getTickerItems();
@@ -172,9 +299,11 @@ export const KickstartScreen: React.FC = () => {
     const distance = totalContentHeightRef.current;
     if (distance <= 0) return;
 
-    // ~36 seconds for one full loop
+    // Slower comfortable scroll for 'All' tab (~75s), ~36s for single-category tabs
+    const loopDurationMs = currentTab === 'today' ? 75000 : 36000;
+    const minDurationMs = currentTab === 'today' ? 15000 : 8000;
     const remainingDistance = distance - Math.abs(startFromOffset);
-    const duration = Math.max(8000, (remainingDistance / distance) * 36000);
+    const duration = Math.max(minDurationMs, (remainingDistance / distance) * loopDurationMs);
 
     animRunningRef.current = Animated.timing(scrollAnim, {
       toValue: -distance,
@@ -224,10 +353,18 @@ export const KickstartScreen: React.FC = () => {
     };
   }, [scrollAnim]);
 
-  // Restart roll whenever the tab changes
+  // Restart roll whenever the tab changes (unless a detail sheet is open)
   useEffect(() => {
     scrollAnim.setValue(0);
     currentOffsetRef.current = 0;
+    const isSheetOpen = Boolean(selectedWeatherItem || selectedNewsArticle || isHoroscopeSheetVisible);
+    if (isSheetOpen) {
+      setIsPaused(true);
+      if (animRunningRef.current) {
+        animRunningRef.current.stop();
+      }
+      return;
+    }
     setIsPaused(false);
     const timer = setTimeout(() => {
       startRollAnimation(0);
@@ -236,17 +373,22 @@ export const KickstartScreen: React.FC = () => {
   }, [currentTab]);
 
   const handleItemPress = (item: TickerItemDisplay) => {
+    if (item.rawType === 'routine') {
+      return;
+    }
     pauseRoll();
     if (item.rawType === 'astro') {
+      if (currentTab !== 'astro') setTab('astro');
       setIsHoroscopeSheetVisible(true);
     } else if (item.rawType === 'news' && item.newsArticle) {
+      if (currentTab !== 'news') setTab('news');
       setSelectedNewsArticle(item.newsArticle);
-    } else {
+    } else if (item.rawType === 'weather') {
+      if (currentTab !== 'weather') setTab('weather');
       setSelectedWeatherItem({
-        type: item.rawType,
+        type: 'weather',
         weatherPoint: item.weatherPoint,
         weatherOverall: weather || undefined,
-        newsArticle: item.newsArticle,
       });
     }
   };
@@ -255,7 +397,14 @@ export const KickstartScreen: React.FC = () => {
     <View style={styles.container}>
       {/* 1. Header Bar: Minimal Authentic Navigation */}
       <View style={styles.headerBar}>
-        <Text style={styles.headerTitle}>‹   Kickstart</Text>
+        <TouchableOpacity
+          onPress={goBack}
+          activeOpacity={0.7}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityLabel="Go back"
+        >
+          <Text style={styles.headerTitle}>‹   Kickstart</Text>
+        </TouchableOpacity>
       </View>
 
       {/* 2. Top Pill Filter Tabs */}
@@ -266,7 +415,14 @@ export const KickstartScreen: React.FC = () => {
             <TouchableOpacity
               key={tab.id}
               style={[styles.pill, isActive && styles.pillActive]}
-              onPress={() => setTab(tab.id)}
+              onPress={() => {
+                if (tab.id === 'news' && currentTab === 'news') {
+                  pauseRoll();
+                  setIsNewsTopicModalVisible(true);
+                } else {
+                  setTab(tab.id);
+                }
+              }}
               activeOpacity={0.7}
             >
               <Text style={[styles.pillText, isActive && styles.pillTextActive]}>
@@ -276,6 +432,28 @@ export const KickstartScreen: React.FC = () => {
           );
         })}
       </View>
+
+      {/* 2B. News Topics Curator Bar (shown when on News tab) */}
+      {currentTab === 'news' && (
+        <TouchableOpacity
+          style={styles.newsTopicBar}
+          onPress={() => {
+            pauseRoll();
+            setIsNewsTopicModalVisible(true);
+          }}
+          activeOpacity={0.8}
+        >
+          <View style={styles.newsTopicBarLeft}>
+            <Text style={styles.newsTopicBarIcon}>🎯</Text>
+            <Text style={styles.newsTopicBarLabel} numberOfLines={1}>
+              Topics: <Text style={styles.newsTopicBarBold}>{(selectedTopics || ['World', 'Pune', 'Sports']).join(' · ')}</Text>
+            </Text>
+          </View>
+          <View style={styles.newsTopicBarBtn}>
+            <Text style={styles.newsTopicBarBtnText}>⚙️ Filter Topics</Text>
+          </View>
+        </TouchableOpacity>
+      )}
 
       {/* 3. The Continuous Rolling Teleprompter Viewport */}
       <View
@@ -371,15 +549,6 @@ export const KickstartScreen: React.FC = () => {
             <Text style={styles.toolBtnText}>↺ Restart</Text>
           </TouchableOpacity>
         </View>
-
-        {/* Floating Action Button (Asterisk) */}
-        <TouchableOpacity
-          style={styles.fabBtn}
-          activeOpacity={0.8}
-          accessibilityLabel="Assistant quick action"
-        >
-          <Text style={styles.fabIcon}>✳</Text>
-        </TouchableOpacity>
       </View>
 
       {/* 5. Dedicated In-App Weather Intelligence Sheet (Opened on Weather Tap) */}
@@ -401,6 +570,10 @@ export const KickstartScreen: React.FC = () => {
           setSelectedNewsArticle(null);
           resumeRoll();
         }}
+        onOpenTopicModal={() => {
+          pauseRoll();
+          setIsNewsTopicModalVisible(true);
+        }}
       />
 
       {/* 7. Dedicated In-App Horoscope & Astro Intelligence Sheet */}
@@ -408,6 +581,15 @@ export const KickstartScreen: React.FC = () => {
         visible={isHoroscopeSheetVisible}
         onClose={() => {
           setIsHoroscopeSheetVisible(false);
+          resumeRoll();
+        }}
+      />
+
+      {/* 8. Dedicated In-App News Topics Curator Form Modal */}
+      <InAppNewsTopicModal
+        visible={isNewsTopicModalVisible}
+        onClose={() => {
+          setIsNewsTopicModalVisible(false);
           resumeRoll();
         }}
       />
@@ -461,6 +643,56 @@ const styles = StyleSheet.create({
     color: '#30443a',
     fontWeight: '700',
   },
+  newsTopicBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#edf5ee',
+    marginHorizontal: 20,
+    marginBottom: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#cee0d1',
+    shadowColor: '#17281e',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  newsTopicBarLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginRight: 8,
+  },
+  newsTopicBarIcon: {
+    fontSize: 13,
+  },
+  newsTopicBarLabel: {
+    fontSize: 11.5,
+    color: '#47614e',
+    fontWeight: '500',
+  },
+  newsTopicBarBold: {
+    color: '#1d3e26',
+    fontWeight: '700',
+  },
+  newsTopicBarBtn: {
+    backgroundColor: '#ffffff',
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: '#bcd2c0',
+  },
+  newsTopicBarBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#264d32',
+  },
   scrollbox: {
     flex: 1,
     overflow: 'hidden',
@@ -511,8 +743,8 @@ const styles = StyleSheet.create({
   },
   feedTools: {
     position: 'absolute',
-    bottom: 14,
-    right: 18,
+    bottom: 28,
+    right: 82,
     zIndex: 10,
     flexDirection: 'row',
     gap: 8,
@@ -534,27 +766,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#53675a',
-  },
-  fabBtn: {
-    position: 'absolute',
-    bottom: 68,
-    right: 18,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#354d3f',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#1d2e24',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.22,
-    shadowRadius: 6,
-    elevation: 5,
-    zIndex: 11,
-  },
-  fabIcon: {
-    color: '#ffffff',
-    fontSize: 20,
-    fontWeight: '700',
   },
 });

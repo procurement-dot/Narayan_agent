@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -7,9 +7,11 @@ import {
   ScrollView,
   Linking,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { BottomSheet } from '../../../shared/components/BottomSheet';
 import { colors, radii, spacing, typography } from '../../../shared/theme/tokens';
+import { travelApi } from '../travel.api';
 
 interface CompareFlightSheetProps {
   visible: boolean;
@@ -26,15 +28,7 @@ export const CompareFlightSheet: React.FC<CompareFlightSheetProps> = ({
 }) => {
   const numericFare = parseInt(baseFare.replace(/[^0-9]/g, ''), 10) || 3800;
 
-  const handleOpenBooking = async (url: string) => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.open(url, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    await Linking.openURL(url);
-  };
-
-  const airlineOffers = [
+  const fallbackOffers = [
     {
       airline: 'IndiGo',
       flightNumber: '6E-452',
@@ -64,16 +58,83 @@ export const CompareFlightSheet: React.FC<CompareFlightSheetProps> = ({
     },
   ];
 
+  const [isLoadingLive, setIsLoadingLive] = useState(false);
+  const [isLiveSource, setIsLiveSource] = useState(false);
+  const [airlineOffers, setAirlineOffers] = useState(fallbackOffers);
+
+  useEffect(() => {
+    if (!visible || !route) return;
+    const parts = route.split(/→|->|-/).map((s) => s.trim()).filter(Boolean);
+    const origin = parts[0] || 'Pune';
+    const destination = parts[1] || 'Mumbai';
+
+    let cancelled = false;
+    setIsLoadingLive(true);
+    setIsLiveSource(false);
+    setAirlineOffers(fallbackOffers);
+
+    travelApi
+      .getLiveFlights(origin, destination)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.isLive && res.offers && res.offers.length > 0) {
+          setIsLiveSource(true);
+          setAirlineOffers(
+            res.offers.map((o, idx) => ({
+              airline: o.airline,
+              flightNumber: o.flightNumber,
+              timing: `${o.departureTime} → ${o.arrivalTime}${o.duration ? ` (${o.duration} · ${o.stops === 0 ? 'Nonstop' : `${o.stops} stop`})` : ''}`,
+              fare: o.fareFormatted,
+              tag: idx === 0 ? '🟢 LIVE · Lowest' : '🟢 LIVE · Amadeus',
+              perks: o.perks,
+              bookingUrl: o.bookingUrl,
+            }))
+          );
+        }
+      })
+      .catch(() => {
+        // Keep fallbackOffers
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingLive(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, route, baseFare]);
+
+  const handleOpenBooking = async (url: string) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    await Linking.openURL(url);
+  };
+
   return (
     <BottomSheet visible={visible} title={`Flight Comparison · ${route}`} onClose={onClose}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.container}>
         <View style={styles.headerBox}>
-          <Text style={styles.kicker}>MULTI-AIRLINE LIVE FARE BENCHMARK</Text>
+          <Text style={styles.kicker}>
+            {isLiveSource ? '🟢 AMADEUS LIVE FLIGHT SCHEDULE & FARES' : 'MULTI-AIRLINE FARE BENCHMARK'}
+          </Text>
           <Text style={styles.title}>{route}</Text>
           <Text style={styles.sub}>
-            Comparing real-time airline quotes, departure slots & baggage allowances
+            {isLiveSource
+              ? 'Live departure/arrival timings and INR fares from Amadeus'
+              : 'Airline quotes, departure slots & baggage allowances (add Amadeus keys for live timings)'}
           </Text>
         </View>
+
+        {isLoadingLive && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <ActivityIndicator size="small" color={colors.accent} />
+            <Text style={{ fontSize: 12, color: colors.inkSecondary }}>
+              Checking live Amadeus flight schedules...
+            </Text>
+          </View>
+        )}
 
         {/* Portal Offer Banner */}
         <View style={styles.offerBanner}>

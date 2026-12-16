@@ -79,6 +79,7 @@ export const TravelScreen: React.FC = () => {
     openModal,
     deleteFare,
     travelDestination,
+    setDestination,
   } = useTravelStore();
 
   const { goBack } = useNavigationStore();
@@ -159,7 +160,10 @@ export const TravelScreen: React.FC = () => {
       >
         {/* ==================== 1. TRIPS TAB ==================== */}
         {currentTab === 'trips' && (
-          <TravelTripsWelcome onSelectTab={(t) => setTab(t)} />
+          <View style={styles.section}>
+            <TravelTripsWelcome onSelectTab={(t) => setTab(t)} />
+            <AiTravelPlanner />
+          </View>
         )}
 
         {/* ==================== 2. AIRFARE TAB ==================== */}
@@ -273,9 +277,9 @@ export const TravelScreen: React.FC = () => {
                 <View style={styles.fareActions}>
                   <TouchableOpacity
                     style={styles.actionBtn}
-                    onPress={() => showToast('Redirecting to airline partner...', 'info')}
+                    onPress={() => setComparingFlight({ route: f.route, baseFare: f.currentFare })}
                   >
-                    <Text style={styles.actionBtnText}>Book now ↗</Text>
+                    <Text style={styles.actionBtnText}>Compare & Book ↗</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.deleteLink}
@@ -309,10 +313,7 @@ export const TravelScreen: React.FC = () => {
               <Text style={styles.featureSub}>10:00 AM · AC classes IST</Text>
             </View>
 
-            {/* 2. AI Multi-Modal Travel & Journey Planner (From, To, Date, Return Date, Executive vs Standard AC) */}
-            <AiTravelPlanner />
-
-            {/* 3. Saved Master Passenger List */}
+            {/* 2. Saved Master Passenger List */}
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>IRCTC Master Passenger List</Text>
             </View>
@@ -379,7 +380,16 @@ export const TravelScreen: React.FC = () => {
               ['Apr 2026', 'Bengaluru', 'Sports conference'],
               ['Feb 2026', 'Goa', 'Family leisure'],
             ].map(([date, place, context], idx) => (
-              <View key={idx} style={styles.historyRow}>
+              <TouchableOpacity
+                key={idx}
+                style={styles.historyRow}
+                activeOpacity={0.7}
+                onPress={() => {
+                  setDestination(place);
+                  setTab('trips');
+                  showToast(`Loaded ${place} trip context`, 'info');
+                }}
+              >
                 <Text style={styles.historyIcon}>⌁</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.historyPlace}>{place}</Text>
@@ -388,7 +398,7 @@ export const TravelScreen: React.FC = () => {
                   </Text>
                 </View>
                 <Text style={styles.historyArrow}>↗</Text>
-              </View>
+              </TouchableOpacity>
             ))}
 
             {/* Any completed trips from store */}

@@ -33,6 +33,7 @@ export const TravelTripsWelcome: React.FC<TravelTripsWelcomeProps> = ({ onSelect
       return;
     }
     setDestination(trimmed);
+    showToast(`Exploring ${trimmed} — check Airfares, Documents & AI Planner`, 'success');
   };
 
   const handleSelectRadar = (city: string) => {
@@ -80,7 +81,7 @@ export const TravelTripsWelcome: React.FC<TravelTripsWelcomeProps> = ({ onSelect
               onPress={() => onSelectTab('fares')}
               activeOpacity={0.7}
             >
-              <Text style={styles.journeyLinkText}>✈ Airfares</Text>
+              <Text style={styles.journeyLinkText}>✈ Flights</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -88,53 +89,19 @@ export const TravelTripsWelcome: React.FC<TravelTripsWelcomeProps> = ({ onSelect
               onPress={() => onSelectTab('family')}
               activeOpacity={0.7}
             >
-              <Text style={styles.journeyLinkText}>▧ Documents</Text>
+              <Text style={styles.journeyLinkText}>♡ Family</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.journeyLinkBtn}
-              onPress={() => onSelectTab('rail')}
+              onPress={() => {
+                const dest = travelDestination || 'Mumbai';
+                setDestination(dest);
+                showToast(`Exploring ${dest} — scroll down to AI Planner & Radar`, 'info');
+              }}
               activeOpacity={0.7}
             >
-              <Text style={styles.journeyLinkText}>▦ Trains</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
-
-      {/* 3. Ideas for your trip (Exact match to index.html .n69Tiles) */}
-      {!!travelDestination && (
-        <View style={styles.sectionBlock}>
-          <Text style={styles.sectionTitle}>Ideas for your trip</Text>
-          <View style={styles.tilesGrid}>
-            <TouchableOpacity
-              style={[styles.tileCard, { backgroundColor: '#eef3ea' }]}
-              onPress={() => onSelectTab('fares')}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.tileIcon}>✈</Text>
-              <Text style={styles.tileTitle}>Flights</Text>
-              <Text style={styles.tileDesc}>Compare dates</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.tileCard, { backgroundColor: '#f3ede7' }]}
-              onPress={() => onSelectTab('family')}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.tileIcon}>♡</Text>
-              <Text style={styles.tileTitle}>Family</Text>
-              <Text style={styles.tileDesc}>Travel together</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.tileCard, { backgroundColor: '#eeeef3' }]}
-              onPress={() => onSelectTab('rail')}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.tileIcon}>☼</Text>
-              <Text style={styles.tileTitle}>Places</Text>
-              <Text style={styles.tileDesc}>Things to explore</Text>
+              <Text style={styles.journeyLinkText}>☼ Places</Text>
             </TouchableOpacity>
           </View>
         </View>

@@ -123,3 +123,94 @@ export interface KickstartTodayData {
   news: NewsArticle[];
   astro: AstroReflection[];
 }
+
+// ==========================================
+// 7. Horoscope & Astro Intelligence Types
+// ==========================================
+
+export interface TraditionalYogaItem {
+  id: string;
+  yogaName: string;
+  category: 'travel' | 'career' | 'wealth' | 'life' | 'timing';
+  housePlacement: string;
+  patrikaVerdict: string;
+  aiSynthesisInsight: string;
+  isStrong: boolean;
+}
+
+export interface UploadedBirthchart {
+  fileName: string;
+  fileSize?: number;
+  mimeType?: string;
+  pagesCount: number;
+  uploadedAt: string;
+  hasForeignTravelYoga: boolean;
+  hasRajYoga: boolean;
+  hasLakshmiYoga: boolean;
+  sourceNote?: string;
+  originalYogas?: TraditionalYogaItem[];
+}
+
+export interface BirthchartSynthesisContext {
+  isBirthchartAttached: boolean;
+  chartSummary: string;
+  sourcePanditTitle: string;
+  foreignTravelTiming: string;
+  careerExpansionTiming: string;
+  alignmentMatchPct: number;
+  traditionalYogas: TraditionalYogaItem[];
+  matchingAffirmation: string;
+}
+
+export interface AstroProfileInput {
+  birthdate: string; // YYYY-MM-DD
+  birthplace: string; // e.g. "Pune, India"
+  sunSign: string;
+  moonSign: string;
+  timeOfBirth?: string;
+  birthchart?: UploadedBirthchart;
+}
+
+export interface VedicPanchangContext {
+  chandraRashi: string;
+  chandraRashiVedic?: string;
+  chandraRashiMarathi?: string;
+  chandraLord: string;
+  suryaRashi: string;
+  suryaRashiVedic?: string;
+  suryaRashiMarathi?: string;
+  todayMoonTransit: string;
+  auspiciousMuhurat: string;
+  rahuKaalPeriod: string;
+  elementalBalance: string;
+  sourcesUsed: string[];
+}
+
+export interface LifeAreaForecast {
+  overview: string;
+  career: string;
+  health: string;
+  relationships: string;
+  finance: string;
+  highlight?: string;
+}
+
+export interface HoroscopeTimeframes {
+  daily: LifeAreaForecast;
+  monthly: LifeAreaForecast;
+  yearly: LifeAreaForecast;
+}
+
+export interface AstroSynthesisResult {
+  headline: string;
+  dailyTheme: string;
+  energyLevel: string;
+  bestWindow: string;
+  mindfulCaution: string;
+  directorAffirmation: string;
+  focusKeywords: string[];
+  vedicPanchang: VedicPanchangContext;
+  birthchartSynthesis?: BirthchartSynthesisContext;
+  timeframes?: HoroscopeTimeframes;
+  kundaliTimeframes?: HoroscopeTimeframes;
+}

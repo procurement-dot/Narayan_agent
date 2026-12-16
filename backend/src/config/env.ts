@@ -19,6 +19,9 @@ const envSchema = z.object({
   LLM_MODEL: z.string().default('google/gemini-3.5-flash'),
   OPENROUTER_BASE_URL: z.string().default('https://openrouter.ai/api/v1'),
   JWT_SECRET: z.string().default('default_jwt_secret'),
+  AMADEUS_CLIENT_ID: z.string().optional(),
+  AMADEUS_CLIENT_SECRET: z.string().optional(),
+  AMADEUS_BASE_URL: z.string().default('https://test.api.amadeus.com'),
 });
 
 export const env = envSchema.parse(process.env);

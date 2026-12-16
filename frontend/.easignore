@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+web-build/
+.git/
+android/.gradle/
+android/app/build/
+android/build/
+android/.cxx/
+*.apk
+*.aab
+*.log

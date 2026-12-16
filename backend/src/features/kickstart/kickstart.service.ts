@@ -6,7 +6,11 @@ import {
   AstroDto,
   AudioBriefDto,
   KickstartTodayDto,
+  SynthesizeHoroscopeInput,
+  HoroscopeSynthesisDto,
 } from './kickstart.dto.js';
+import { astroIntelligenceService } from './astroIntelligence.service.js';
+import { newsCuratorService } from './newsCurator.service.js';
 
 export class KickstartService {
   async getTodaySynthesis(): Promise<KickstartTodayDto> {
@@ -42,12 +46,27 @@ export class KickstartService {
     return kickstartRepository.getNews();
   }
 
+  async curateNewsByTopics(topics: string[]): Promise<NewsItemDto[]> {
+    return newsCuratorService.curateNewsByTopics(topics);
+  }
+
   async getAstro(): Promise<AstroDto[]> {
     return kickstartRepository.getAstro();
   }
 
   async getAudioBrief(): Promise<AudioBriefDto> {
     return kickstartRepository.getAudioBrief();
+  }
+
+  async synthesizeHoroscope(input: SynthesizeHoroscopeInput): Promise<HoroscopeSynthesisDto> {
+    return astroIntelligenceService.synthesizeAstroBlueprint({
+      birthdate: input.birthdate,
+      birthplace: input.birthplace,
+      sunSign: input.sunSign,
+      moonSign: input.moonSign,
+      timeOfBirth: input.timeOfBirth,
+      birthchart: input.birthchart,
+    });
   }
 }
 

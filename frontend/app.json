@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "NRYN",
+    "name": "Kickstart and Travel",
     "slug": "nryn-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -17,7 +17,7 @@
       }
     },
     "android": {
-      "package": "com.nryn.mobile",
+      "package": "com.nryn.kickstarttravel",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#fdfcf9"
@@ -25,9 +25,7 @@
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.INTERNET",
-        "android.permission.MODIFY_AUDIO_SETTINGS",
-        "android.permission.READ_SMS",
-        "android.permission.RECEIVE_SMS"
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "web": {
@@ -41,6 +39,15 @@
           "microphonePermission": "Allow NRYN to access your microphone to record voice meetings."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "b35d449e-d864-4fff-b846-61cb443acf60"
+      }
+    },
+    "owner": "shreya-nryn"
   }
 }

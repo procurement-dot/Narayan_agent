@@ -16,9 +16,11 @@ router.get('/weather', (req, res) => kickstartController.getWeather(req, res));
 
 // 4. Curated News & Headlines
 router.get('/news', (req, res) => kickstartController.getNews(req, res));
+router.post('/news/curate', (req, res) => kickstartController.curateNews(req, res));
 
 // 5. Astrological & Mindset Reflection
 router.get('/astro', (req, res) => kickstartController.getAstro(req, res));
+router.post('/astro/synthesize', (req, res) => kickstartController.synthesizeHoroscope(req, res));
 
 // 6. Audio Briefing
 router.get('/audio', (req, res) => kickstartController.getAudioBrief(req, res));
